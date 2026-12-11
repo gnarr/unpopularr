@@ -16,7 +16,7 @@ RUN npm run build   # tsc --noEmit && vite build -> /web/dist
 # Stage 2: Rust build (native to host)  #
 #########################################
 # edition 2024 + rust-version 1.94 -> needs Rust >= 1.94. Debian/glibc to match runtime.
-FROM rust:1.94-slim-bookworm AS build
+FROM rust:1.100-slim-bookworm AS build
 WORKDIR /app
 # Warm crate cache from the lockfile before copying source. cargo needs a target
 # to parse the manifest, so stub out src/main.rs + src/lib.rs; the real COPY src
