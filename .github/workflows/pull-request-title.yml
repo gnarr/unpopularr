@@ -1,0 +1,26 @@
+name: Pull request title
+
+"on":
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  conventional-title:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify title with Cocogitto
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          archive="$RUNNER_TEMP/cocogitto.tar.gz"
+          curl --fail --silent --show-error --location \
+            --output "$archive" \
+            https://github.com/cocogitto/cocogitto/releases/download/6.4.0/cocogitto-6.4.0-x86_64-unknown-linux-musl.tar.gz
+          printf '%s  %s\n' f55a2e6b2184bb41be57e87ca51f9b77cbd314bc1db63ab6581dada4bef3750c "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" x86_64-unknown-linux-musl/cog
+          printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          "$RUNNER_TEMP/x86_64-unknown-linux-musl/cog" verify --file "$RUNNER_TEMP/pr-title.txt"
