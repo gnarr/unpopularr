@@ -184,7 +184,7 @@ jobs:
         if: steps.release_input.outputs.mode == 'auto'
         uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version: "26"
 
       - name: Restore cargo-edit
         id: cargo_edit_cache
