@@ -1,12 +1,9 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import {
-  createTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  type SortingState,
-} from '@tanstack/react-table'
+import { useTable, type SortingState } from '@tanstack/react-table'
 import type { MovieItem } from '../api/types'
-import { buildColumns } from './columns'
+import { buildColumns, catalogTableFeatures } from './columns'
 
 type Scores = Pick<MovieItem, 'popularityScore' | 'reclaimScore'>
 
@@ -27,24 +24,23 @@ function movie(tmdbId: number, scores: Partial<Scores>): MovieItem {
   }
 }
 
-// Drives the real column definitions through react-table's sorted row model
-// without rendering, so the test covers the accessor and `sortUndefined`.
+// Exercise the catalog's column definitions and sorted row model through the React adapter.
 function sortedScores(
   items: MovieItem[],
   sorting: SortingState,
   score: keyof Scores,
 ): Array<number | null> {
-  const table = createTable({
-    data: items,
-    columns: buildColumns(true),
-    state: {},
-    onStateChange: () => {},
-    renderFallbackValue: null,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  })
-  table.setOptions((prev) => ({ ...prev, state: { ...table.initialState, sorting } }))
-  return table.getRowModel().rows.map((row) => row.original[score])
+  function SortedScores() {
+    const table = useTable({
+      features: catalogTableFeatures,
+      data: items,
+      columns: buildColumns(true),
+      state: { sorting },
+    })
+    return JSON.stringify(table.getRowModel().rows.map((row) => row.original[score]))
+  }
+
+  return JSON.parse(renderToStaticMarkup(createElement(SortedScores)))
 }
 
 const columnIds = (hasPlayback: boolean) => buildColumns(hasPlayback).map((column) => column.id)

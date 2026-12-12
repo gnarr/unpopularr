@@ -1,14 +1,8 @@
 import { useMemo } from 'react'
-import {
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-  type SortingState,
-} from '@tanstack/react-table'
+import { flexRender, useTable, type SortingState } from '@tanstack/react-table'
 import type { ContentItem } from '../api/types'
 import { isNeverPlayed, rowId } from '../lib/content'
-import { buildColumns } from './columns'
+import { buildColumns, catalogTableFeatures } from './columns'
 
 export function CatalogTable({
   items,
@@ -23,7 +17,8 @@ export function CatalogTable({
 }) {
   const columns = useMemo(() => buildColumns(hasPlayback), [hasPlayback])
 
-  const table = useReactTable({
+  const table = useTable({
+    features: catalogTableFeatures,
     data: items,
     columns,
     state: { sorting },
@@ -32,8 +27,6 @@ export function CatalogTable({
     onSortingChange: (updater) =>
       onSortingChange(typeof updater === 'function' ? updater(sorting) : updater),
     getRowId: rowId,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     enableMultiSort: true,
   })
 
@@ -92,7 +85,7 @@ export function CatalogTable({
                   neverPlayed ? 'bg-red-500/[0.04]' : ''
                 }`}
               >
-                {row.getVisibleCells().map((cell) => {
+                {row.getAllCells().map((cell) => {
                   const align = cell.column.columnDef.meta?.align
                   return (
                     <td
