@@ -1,11 +1,9 @@
 name: Release
 
 "on":
-  pull_request:
+  push:
     branches:
       - main
-    types:
-      - closed
   workflow_dispatch:
     inputs:
       version:
@@ -33,7 +31,7 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     environment: release
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
+    if: github.ref == 'refs/heads/main'
     outputs:
       should_publish: ${{ steps.release.outputs.should_publish }}
       version: ${{ steps.release.outputs.version }}
