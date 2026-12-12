@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.12.3](https://github.com/gnarr/unpopularr/compare/1962512d38e4d202955461e9129338068f434274..0.12.3) - 2026-12-12
+#### Bug Fixes
+- (**deps**) update dependency react-router to v8 (#59) - ([a6abbcc](https://github.com/gnarr/unpopularr/commit/a6abbcc3ce4fb6c7dd6d6a61dd53d4a5a4e5f70c)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-table to v9 (#58) - ([1962512](https://github.com/gnarr/unpopularr/commit/1962512d38e4d202955461e9129338068f434274)) - renovate[bot]
+
+- - -
+
 ## [0.12.2](https://github.com/gnarr/unpopularr/compare/7f75c62b18755178152943fecba4a8207c83ca35..0.12.2) - 2026-12-12
 #### Bug Fixes
 - (**deps**) update rust crate tower-http to 0.7 (#47) - ([53ce1f8](https://github.com/gnarr/unpopularr/commit/53ce1f8382476bad8a6b858a8ea942d1f9fda120)) - renovate[bot]
