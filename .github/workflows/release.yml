@@ -32,7 +32,8 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    environment: release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
     outputs:
       should_publish: ${{ steps.release.outputs.should_publish }}
       version: ${{ steps.release.outputs.version }}
@@ -75,6 +76,7 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
+          ssh-key: ${{ secrets.RELEASE_SSH_KEY }}
 
       - name: Ensure release tag
         if: steps.release_input.outputs.mode == 'republish'
