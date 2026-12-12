@@ -1,4 +1,12 @@
-import { createColumnHelper, type ColumnDef, type RowData } from '@tanstack/react-table'
+import {
+  createColumnHelper,
+  createSortedRowModel,
+  metaHelper,
+  rowSortingFeature,
+  sortFns,
+  tableFeatures,
+  type ColumnDef,
+} from '@tanstack/react-table'
 import { Link } from 'react-router'
 import type { ContentItem } from '../api/types'
 import {
@@ -14,21 +22,22 @@ import { absoluteTime, formatAge, formatBytes, formatDuration, relativeTime } fr
 import { TypeBadge } from '../components/TypeBadge'
 import { InstanceChips } from '../components/InstanceChips'
 
-declare module '@tanstack/react-table' {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData extends RowData, TValue> {
-    align?: 'right'
-  }
-}
+export const catalogTableFeatures = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns,
+  columnMeta: metaHelper<{ align?: 'right' }>(),
+})
 
-const helper = createColumnHelper<ContentItem>()
+type CatalogColumn = ColumnDef<typeof catalogTableFeatures, ContentItem, any>
+const helper = createColumnHelper<typeof catalogTableFeatures, ContentItem>()
 
-export function buildColumns(hasPlayback: boolean): Array<ColumnDef<ContentItem, any>> {
-  const base: Array<ColumnDef<ContentItem, any>> = [
+export function buildColumns(hasPlayback: boolean): CatalogColumn[] {
+  const base: CatalogColumn[] = [
     helper.accessor('contentType', {
       header: 'Type',
       cell: (ctx) => <TypeBadge type={ctx.getValue()} />,
-      sortingFn: 'text',
+      sortFn: 'text',
     }),
     helper.accessor('displayName', {
       header: 'Name',
@@ -47,7 +56,7 @@ export function buildColumns(hasPlayback: boolean): Array<ColumnDef<ContentItem,
           </div>
         )
       },
-      sortingFn: (a, b) =>
+      sortFn: (a, b) =>
         a.original.displayName
           .toLowerCase()
           .localeCompare(b.original.displayName.toLowerCase()),
@@ -165,7 +174,7 @@ function scoreColumn(
   label: string,
   hint: string,
   score: (item: ContentItem) => number | null,
-): ColumnDef<ContentItem, any> {
+): CatalogColumn {
   return helper.accessor((item) => score(item) ?? undefined, {
     id,
     header: () => <span title={hint}>{label}</span>,
