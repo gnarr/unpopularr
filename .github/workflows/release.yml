@@ -182,7 +182,7 @@ jobs:
 
       - name: Install Node
         if: steps.release_input.outputs.mode == 'auto'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
