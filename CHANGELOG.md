@@ -2,6 +2,47 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.12.2](https://github.com/gnarr/unpopularr/compare/7f75c62b18755178152943fecba4a8207c83ca35..0.12.2) - 2026-12-12
+#### Bug Fixes
+- (**deps**) update rust crate tower-http to 0.7 (#47) - ([53ce1f8](https://github.com/gnarr/unpopularr/commit/53ce1f8382476bad8a6b858a8ea942d1f9fda120)) - renovate[bot]
+#### Continuous Integration
+- trigger releases from pushes to main - ([0f0fe09](https://github.com/gnarr/unpopularr/commit/0f0fe09d5eeb5501445328e0a47810e94f1e2712)) - Gunnar Cortes
+- authenticate release pushes with a deploy key - ([1f7d1e7](https://github.com/gnarr/unpopularr/commit/1f7d1e77ea912dfb17c46d31d7b8a2afdb362bd4)) - Gunnar Cortes
+- enforce conventional pull request titles - ([556b21a](https://github.com/gnarr/unpopularr/commit/556b21a5982506f2b3bafc041fde3c9e69886db1)) - Gunnar Cortes
+- add checks for pull requests and pushes to main - ([7b3c664](https://github.com/gnarr/unpopularr/commit/7b3c664e27fbae2c6eea80dd2c6dd903d90d26a2)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency vitest to v5 (#55) - ([1006c27](https://github.com/gnarr/unpopularr/commit/1006c27b94cf09b85d73c2ac47a7b5720f6e7918)) - renovate[bot]
+- (**deps**) update dependency typescript to v7 (#54) - ([5be0255](https://github.com/gnarr/unpopularr/commit/5be02558e700d38904fba2c1c89c410ec48ea541)) - renovate[bot]
+- (**deps**) update dependency node to v26 (#52) - ([696e225](https://github.com/gnarr/unpopularr/commit/696e225b8c0d79842521513ff7443f37fb04ba98)) - renovate[bot]
+- (**deps**) update actions/setup-node action to v7 (#51) - ([7f00af1](https://github.com/gnarr/unpopularr/commit/7f00af17228aa16d8a06987da36c29e256531dd6)) - renovate[bot]
+- (**deps**) update actions/download-artifact action to v8 (#50) - ([59af12c](https://github.com/gnarr/unpopularr/commit/59af12c523d0c208fae0080a8fc87cfaf545e938)) - renovate[bot]
+- (**deps**) update actions/checkout action to v7 (#49) - ([a373b75](https://github.com/gnarr/unpopularr/commit/a373b75953f128e9fa9e03492986e0cd1b21a703)) - renovate[bot]
+- (**deps**) update actions/cache action to v6 (#48) - ([ba1d0cb](https://github.com/gnarr/unpopularr/commit/ba1d0cb3c4040710af9ec9a3f8d7b97984c1f76d)) - renovate[bot]
+- (**deps**) update rust crate toml to v1.2.3 (#46) - ([7d4d838](https://github.com/gnarr/unpopularr/commit/7d4d838c30d87ed485c7027589d6a7d6c281a0f9)) - renovate[bot]
+- (**deps**) update rust crate tokio to v1.54.2 (#45) - ([cf3d0cd](https://github.com/gnarr/unpopularr/commit/cf3d0cdd373de9c8c36193f19d6b59615e5e3804)) - renovate[bot]
+- (**deps**) update rust crate rust-embed to v8.14.0 - ([e0232f0](https://github.com/gnarr/unpopularr/commit/e0232f0ad7d39b9a7124dce98625ee3edeba9979)) - renovate[bot]
+- (**deps**) update react monorepo - ([16e137d](https://github.com/gnarr/unpopularr/commit/16e137d61cf38dd8f88ba85c4195d66b41ebe1ac)) - renovate[bot]
+- (**deps**) update rust crate chrono to v0.4.46 - ([0984528](https://github.com/gnarr/unpopularr/commit/098452864a6921573eee4db24b2d441001dbeddb)) - renovate[bot]
+- (**deps**) update dependency rust - ([0ad1272](https://github.com/gnarr/unpopularr/commit/0ad12723ec56d3fcf12892f767f32b5447e3304a)) - renovate[bot]
+- (**deps**) update docker/dockerfile docker tag to v1.29 - ([5d3a4fc](https://github.com/gnarr/unpopularr/commit/5d3a4fc25bb5c22bf5ecf4193c95f56262a49954)) - renovate[bot]
+- (**deps**) update dependency @vitejs/plugin-react to v6.3.1 - ([b6519e4](https://github.com/gnarr/unpopularr/commit/b6519e415217266ccb5c6751302b9c48052c558a)) - renovate[bot]
+- (**deps**) update dependency vite to v8.4.2 - ([a761a6f](https://github.com/gnarr/unpopularr/commit/a761a6fc6b9e502ba47e3f3e6734f8404653bfb0)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-query to v5.108.7 - ([c71e934](https://github.com/gnarr/unpopularr/commit/c71e934b8bbd80199e2bd98e0c87ec7a057b0d9b)) - renovate[bot]
+- (**deps**) update rust crate sqlx to v0.9.1 - ([7ecf477](https://github.com/gnarr/unpopularr/commit/7ecf47756034b02a8ee1f8b1c9297a56e1843519)) - renovate[bot]
+- (**deps**) update dependency @playwright/test to v1.66.0 - ([03fdb00](https://github.com/gnarr/unpopularr/commit/03fdb00b9f7f06e4552d6afad4327a6970c58317)) - renovate[bot]
+- (**deps**) update rust crate url to v2.5.9 - ([b0396af](https://github.com/gnarr/unpopularr/commit/b0396afd7cb6d0b9b96120e62d7fde5ed563f07c)) - renovate[bot]
+- (**deps**) update rust crate serde_json to v1.0.157 - ([99aef3e](https://github.com/gnarr/unpopularr/commit/99aef3e81d7eed3955bbb3479dabb9b665f2afdc)) - renovate[bot]
+- (**deps**) update rust crate serde to v1.0.230 - ([4e9d69b](https://github.com/gnarr/unpopularr/commit/4e9d69bc9e48722626f791accefe7da225fa9337)) - renovate[bot]
+- (**deps**) update rust crate futures to v0.3.34 - ([7e54b77](https://github.com/gnarr/unpopularr/commit/7e54b77d6bc85f928e9a5b44412c1ef9fff28a99)) - renovate[bot]
+- (**deps**) update rust crate reqwest to v0.13.5 - ([b97d7fb](https://github.com/gnarr/unpopularr/commit/b97d7fb76720796fc7d85e9953216aa426370546)) - renovate[bot]
+- (**deps**) update rust crate async-trait to v0.1.92 - ([2fa2809](https://github.com/gnarr/unpopularr/commit/2fa2809b65b129c809596d57ef90dc62b53c6115)) - renovate[bot]
+- (**deps**) update rust crate anyhow to v1.0.105 - ([f434a2c](https://github.com/gnarr/unpopularr/commit/f434a2c83bc2036ba6ec3300e2aa6c88c46747a3)) - renovate[bot]
+- (**deps**) update dependency vitest to v4.1.12 - ([a4f1bb6](https://github.com/gnarr/unpopularr/commit/a4f1bb6cd24fa0e1a0a688beb1fb2ccde6182b23)) - renovate[bot]
+- (**deps**) update dependency react-router to v7.18.7 - ([c3f0d79](https://github.com/gnarr/unpopularr/commit/c3f0d79848b3534480c11ef973a00d0d28236217)) - renovate[bot]
+- (**deps**) add renovate configuration - ([7f75c62](https://github.com/gnarr/unpopularr/commit/7f75c62b18755178152943fecba4a8207c83ca35)) - renovate[bot]
+
+- - -
+
 ## [0.12.1](https://github.com/gnarr/unpopularr/compare/6de12c29cd0aeaab71439edb51c5f2979cf1a563..0.12.1) - 2026-10-15
 #### Bug Fixes
 - (**collection**) match imports by file, fetch history only with the probe - ([1b19500](https://github.com/gnarr/unpopularr/commit/1b1950037b4b7ac673c9eca7043e5ef65209c86e)) - Gunnar Cortes
