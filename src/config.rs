@@ -25,6 +25,7 @@ pub struct AppConfig {
     pub sync: SyncConfig,
     pub instances: Vec<Instance>,
     pub playback: Option<PlaybackConfig>,
+    pub refetch: Option<RefetchConfig>,
     /// Present when `[media_probe]` is configured. Its presence is the enable
     /// flag; there is no separate boolean.
     pub media_probe: Option<MediaProbeConfig>,
@@ -53,6 +54,30 @@ pub struct PlaybackConfig {
     pub run_on_startup: bool,
 }
 
+#[derive(Debug)]
+pub struct RefetchConfig {
+    pub search_interval: Duration,
+    pub retry_interval: Duration,
+    pub metadata_interval: Duration,
+    pub prowlarr: Vec<ProwlarrConfig>,
+}
+
+#[derive(Clone)]
+pub struct ProwlarrConfig {
+    pub id: String,
+    pub base_url: Url,
+    pub(crate) api_key: String,
+}
+
+impl std::fmt::Debug for ProwlarrConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ProwlarrConfig")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Settings for the optional filesystem probe, which reads media file
 /// timestamps to catch acquisition dates that predate what the *arr apps know.
 #[derive(Debug)]
@@ -79,7 +104,36 @@ struct RawConfig {
     #[serde(default)]
     instances: Vec<RawInstance>,
     playback: Option<RawPlaybackConfig>,
+    refetch: Option<RawRefetchConfig>,
     media_probe: Option<RawMediaProbeConfig>,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct RawRefetchConfig {
+    search_interval_seconds: u64,
+    retry_interval_seconds: u64,
+    metadata_interval_seconds: u64,
+    prowlarr: Vec<RawProwlarrConfig>,
+}
+
+impl Default for RawRefetchConfig {
+    fn default() -> Self {
+        Self {
+            search_interval_seconds: 300,
+            retry_interval_seconds: 3_600,
+            metadata_interval_seconds: 21_600,
+            prowlarr: Vec::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProwlarrConfig {
+    id: String,
+    base_url: Url,
+    api_key_env: String,
 }
 
 #[derive(Deserialize)]
@@ -251,6 +305,7 @@ impl RawConfig {
             .map(|raw| validate_playback(raw, get_env))
             .transpose()?;
         let media_probe = self.media_probe.map(validate_media_probe).transpose()?;
+        let refetch = self.refetch.map(|raw| raw.validate(get_env)).transpose()?;
 
         Ok(AppConfig {
             server: ServerConfig { bind },
@@ -263,7 +318,62 @@ impl RawConfig {
             },
             instances,
             playback,
+            refetch,
             media_probe,
+        })
+    }
+}
+
+impl RawRefetchConfig {
+    fn validate(
+        self,
+        get_env: &impl Fn(&str) -> Result<String, env::VarError>,
+    ) -> Result<RefetchConfig> {
+        let interval = |name, seconds| {
+            if !(1..=31_536_000).contains(&seconds) {
+                bail!("refetch.{name} must be between 1 second and 1 year");
+            }
+            Ok(Duration::from_secs(seconds))
+        };
+        let mut ids = HashSet::new();
+        let mut prowlarr = Vec::with_capacity(self.prowlarr.len());
+        for raw in self.prowlarr {
+            validate_identifier("Prowlarr", &raw.id)?;
+            if !ids.insert(raw.id.clone()) {
+                bail!("duplicate Prowlarr id: {}", raw.id);
+            }
+            if raw.api_key_env.trim().is_empty() {
+                bail!("Prowlarr {} api_key_env must not be empty", raw.id);
+            }
+            let api_key = get_env(&raw.api_key_env).with_context(|| {
+                format!(
+                    "environment variable {} referenced by Prowlarr {} is not set",
+                    raw.api_key_env, raw.id
+                )
+            })?;
+            if api_key.trim().is_empty() {
+                bail!(
+                    "environment variable {} referenced by Prowlarr {} is empty",
+                    raw.api_key_env,
+                    raw.id
+                );
+            }
+            let base_url =
+                normalize_base_url(raw.base_url, &format!("Prowlarr {} base_url", raw.id))?;
+            prowlarr.push(ProwlarrConfig {
+                id: raw.id,
+                base_url,
+                api_key,
+            });
+        }
+        Ok(RefetchConfig {
+            search_interval: interval("search_interval_seconds", self.search_interval_seconds)?,
+            retry_interval: interval("retry_interval_seconds", self.retry_interval_seconds)?,
+            metadata_interval: interval(
+                "metadata_interval_seconds",
+                self.metadata_interval_seconds,
+            )?,
+            prowlarr,
         })
     }
 }
