@@ -168,12 +168,13 @@ impl RefetchWorker {
                 let attempts = self.repository.failure_count(&job).await?;
                 let backoff = self.retry * (1 << attempts.min(6));
                 let upstream = error.retry_at.map_or(0, |time| time.timestamp_millis());
-                let retry_at = after(now, backoff).max(upstream);
-                let next = if error.global_backoff {
-                    next.max(retry_at)
-                } else {
-                    next.max(upstream)
-                };
+                let mut retry_at = after(now, backoff).max(upstream);
+                let mut next = next.max(upstream);
+                if error.global_backoff {
+                    next = next.max(after(now, self.retry));
+                    // Give other targets a search slot before the failing target is eligible again.
+                    retry_at = retry_at.max(after(next, self.interval.max(TICK)));
+                }
                 self.repository
                     .fail(generation, &job, next, now, retry_at, &error.message)
                     .await?;
