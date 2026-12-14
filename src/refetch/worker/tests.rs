@@ -137,7 +137,13 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
 }
 
 #[tokio::test]
-async fn rate_limited_target_yields_to_other_work_after_global_cooldown() {
+async fn target_with_upstream_backoff_yields_to_other_work_after_global_cooldown() {
+    for status in [429, 503] {
+        assert_target_yields_after_retry_after(status).await;
+    }
+}
+
+async fn assert_target_yields_after_retry_after(status: u16) {
     let server = MockServer::start().await;
     for endpoint in ["indexer", "health"] {
         Mock::given(method("GET"))
@@ -156,7 +162,7 @@ async fn rate_limited_target_yields_to_other_work_after_global_cooldown() {
     Mock::given(method("GET"))
         .and(path("/api/v3/release"))
         .and(query_param("movieId", "99"))
-        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "7200"))
+        .respond_with(ResponseTemplate::new(status).insert_header("Retry-After", "7200"))
         .expect(1)
         .mount(&server)
         .await;
