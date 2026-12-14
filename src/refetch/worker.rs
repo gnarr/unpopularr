@@ -20,6 +20,7 @@ use crate::{catalog::CatalogService, config::RefetchConfig, instances::Instance}
 
 const TICK: Duration = Duration::from_secs(10);
 const MAX_STEP: Duration = Duration::from_secs(300);
+const WHOLE_ITEM: i64 = -1;
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(super) struct Job {
@@ -28,7 +29,7 @@ pub(super) struct Job {
     pub completed_searches: usize,
     instances: VecDeque<String>,
     fallback: VecDeque<(i64, i64)>,
-    best: BTreeMap<Option<i64>, Sample>,
+    best: BTreeMap<i64, Sample>,
 }
 
 impl Job {
@@ -59,7 +60,7 @@ impl Job {
         };
         let value = self
             .best
-            .entry(episode)
+            .entry(episode.unwrap_or(WHOLE_ITEM))
             .or_insert_with(|| candidate.clone());
         if candidate.result.score > value.result.score {
             *value = candidate;
