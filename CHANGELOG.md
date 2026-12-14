@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.15.0](https://github.com/gnarr/unpopularr/compare/dbdf5b458b813b21ee0ba4648fa2a5c296d21f5b..0.15.0) - 2026-12-14
+#### Features
+- (**activity**) show the running server version (#64) - ([dbdf5b4](https://github.com/gnarr/unpopularr/commit/dbdf5b458b813b21ee0ba4648fa2a5c296d21f5b)) - Gunnar Cortes
+
+- - -
+
 ## [0.14.0](https://github.com/gnarr/unpopularr/compare/bc7715d54c06b0f0904cac79be70479b3ab06726..0.14.0) - 2026-12-14
 #### Features
 - (**refetch**) show scores, evidence, and scheduler activity (#63) - ([c0535c0](https://github.com/gnarr/unpopularr/commit/c0535c0f0fde13bb50bdb58c1dcdd5bf44b18ab7)) - Gunnar Cortes
