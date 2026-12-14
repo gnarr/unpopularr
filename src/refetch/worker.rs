@@ -172,6 +172,8 @@ impl RefetchWorker {
                 let mut next = next.max(upstream);
                 if error.global_backoff {
                     next = next.max(after(now, self.retry));
+                }
+                if error.global_backoff || error.retry_at.is_some() {
                     // Give other targets a search slot before the failing target is eligible again.
                     retry_at = retry_at.max(after(next, self.interval.max(TICK)));
                 }
