@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.15.1](https://github.com/gnarr/unpopularr/compare/500bcb491af2c7c9430cc33393a0149503655164..0.15.1) - 2026-12-14
+#### Bug Fixes
+- (**refetch**) allow searches during indexer outages (#65) - ([500bcb4](https://github.com/gnarr/unpopularr/commit/500bcb491af2c7c9430cc33393a0149503655164)) - Gunnar Cortes
+
+- - -
+
 ## [0.15.0](https://github.com/gnarr/unpopularr/compare/dbdf5b458b813b21ee0ba4648fa2a5c296d21f5b..0.15.0) - 2026-12-14
 #### Features
 - (**activity**) show the running server version (#64) - ([dbdf5b4](https://github.com/gnarr/unpopularr/commit/dbdf5b458b813b21ee0ba4648fa2a5c296d21f5b)) - Gunnar Cortes
