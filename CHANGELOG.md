@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.17.0](https://github.com/gnarr/unpopularr/compare/4f5efa0d96f39e343e38ff8ce2dd544f2fd68d9c..0.17.0) - 2026-12-14
+#### Features
+- (**web**) make unpopularr an installable PWA (#67) - ([4f5efa0](https://github.com/gnarr/unpopularr/commit/4f5efa0d96f39e343e38ff8ce2dd544f2fd68d9c)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency vite to v8.4.3 (#69) - ([7d47f0b](https://github.com/gnarr/unpopularr/commit/7d47f0b5a8ec3ea3f38715767aefa08f024961ed)) - renovate[bot]
+- (**deps**) update dependency @types/react to v19.3.4 (#68) - ([4f278a3](https://github.com/gnarr/unpopularr/commit/4f278a3b3fba3695130de4262e7a4277b2db379b)) - renovate[bot]
+
+- - -
+
 ## [0.16.0](https://github.com/gnarr/unpopularr/compare/86bfa1925fc3be0cafc3bdeefac7f85c0b5a94e9..0.16.0) - 2026-12-14
 #### Features
 - (**refetch**) queue score calculations from detail pages (#66) - ([86bfa19](https://github.com/gnarr/unpopularr/commit/86bfa1925fc3be0cafc3bdeefac7f85c0b5a94e9)) - Gunnar Cortes
