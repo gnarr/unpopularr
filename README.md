@@ -231,10 +231,15 @@ playback source. The catalog has a sortable Refetch column and remembers the
 the evidence used, and any subsequent failure. Activity shows the search
 queue, the oldest score, and the next eligible search.
 
+Use **Calculate Refetch score** or **Recalculate Refetch score** on a detail
+page to prioritize the movie, owned seasons, or owned albums. The scheduler
+keeps its usual interval and retry delays while working through these requests.
+
 The worker waits five minutes between searches by default. This is a global
 interval across all instances, season and episode searches, and retries.
-Unrated targets go first, ordered by the current parent Reclaim score, then
-by target ID. Once everything has a score, the oldest result goes first.
+For routine searches, unrated targets go first, ordered by the current parent
+Reclaim score, then by target ID. Once everything has a score, the oldest
+result goes first.
 Failures start with a one-hour retry delay, which grows on repeated failures.
 HTTP rate limits can extend the global cooldown. Scores, coverage, evidence,
 and scheduler progress survive restarts in SQLite.
@@ -415,14 +420,18 @@ failures preserve the last successful snapshot. A run is `partial` when some
 relevant history cannot be matched through TMDB, TVDB, or MusicBrainz IDs, and
 `failed` when relevant history exists but none of it can be matched.
 
-### Read Refetch results
+### Refetch results and calculation requests
 
 - `GET /api/v1/refetch` returns score summaries keyed by catalog ID, such as
   `movie:550`. Each summary includes the score, UTC timestamp, coverage, and
   number of targets with a recorded failure.
-- `GET /api/v1/refetch/{kind}/{id}` returns the summary and the owned children
-  with their source evidence and last failure. Use `movie`, `series`, or
-  `artist` and the corresponding TMDB, TVDB, or MusicBrainz ID.
+- `GET /api/v1/refetch/{kind}/{id}` returns the summary, queued target count,
+  and the owned children with their source evidence and last failure. Use
+  `movie`, `series`, or `artist` and the corresponding TMDB, TVDB, or
+  MusicBrainz ID.
+- `POST /api/v1/refetch/{kind}/{id}` queues the owned targets for calculation
+  and returns `202 Accepted` with their count as `queued`. It returns
+  `404 Not Found` when the item has no owned targets.
 - `GET /api/v1/refetch/activity` returns queue counts, current progress,
   the oldest score, and the next eligible search time.
 

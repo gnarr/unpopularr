@@ -9,7 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
-import { RefetchEvidence, RefetchScore } from '../components/RefetchScore'
+import { RefetchControls, RefetchEvidence } from '../components/RefetchScore'
 import { formatBytes } from '../lib/format'
 
 export function ArtistDetailView() {
@@ -67,7 +67,7 @@ function ArtistDetail({ data }: { data: ArtistDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
-      {refetch && refetch.summary.total > 0 && <RefetchScore summary={refetch.summary} />}
+      <RefetchControls kind="artist" id={data.musicBrainzId} details={refetch} />
 
       <section className="rounded-lg border border-slate-800 bg-slate-900/40">
         <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">

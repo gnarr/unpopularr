@@ -38,6 +38,7 @@ pub struct Overview {
 pub struct RefetchDetails {
     summary: Summary,
     children: BTreeMap<String, Child>,
+    queued: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,6 +87,7 @@ struct Status {
     message: Option<String>,
     failed_at: Option<i64>,
     retry_at: Option<i64>,
+    queued: bool,
 }
 
 #[derive(FromRow)]
@@ -145,6 +147,7 @@ impl RefetchRepository {
         let mut details = RefetchDetails {
             summary: Summary::default(),
             children: BTreeMap::new(),
+            queued: 0,
         };
         for row in self.statuses(&targets, true).await? {
             let target = &targets[&row.target_id];
@@ -163,6 +166,7 @@ impl RefetchRepository {
                 failures: usize::from(failed),
             };
             details.summary.include(row.score, row.scored_at, failed);
+            details.queued += usize::from(row.queued);
             details.children.insert(
                 target.child.clone(),
                 Child {
@@ -182,6 +186,22 @@ impl RefetchRepository {
         }
         details.summary.finish();
         Ok(details)
+    }
+
+    pub async fn enqueue(&self, parent: &str) -> Result<usize> {
+        let targets = self.targets(Some(parent)).await?;
+        if targets.is_empty() {
+            return Ok(0);
+        }
+        sqlx::query(
+            "INSERT OR IGNORE INTO refetch_requests (target_id, requested_at)
+             SELECT value, ?2 FROM json_each(?1)",
+        )
+        .bind(serde_json::to_string(&targets.keys().collect::<Vec<_>>())?)
+        .bind(Utc::now().timestamp_millis())
+        .execute(&self.pool)
+        .await?;
+        Ok(targets.len())
     }
 
     pub async fn activity(&self) -> Result<Activity> {
@@ -250,7 +270,8 @@ impl RefetchRepository {
             r#"
             SELECT candidate.value ->> 'id' AS target_id, score.score, score.scored_at,
                    CASE WHEN ?2 THEN score.evidence END AS evidence,
-                   failure.message, failure.failed_at, failure.retry_at
+                   failure.message, failure.failed_at, failure.retry_at,
+                   request.target_id IS NOT NULL AS queued
             FROM json_each(?1) AS candidate
             LEFT JOIN refetch_scores AS score
                 ON score.target_id = candidate.value ->> 'id'
@@ -258,6 +279,8 @@ impl RefetchRepository {
             LEFT JOIN refetch_failures AS failure
                 ON failure.target_id = candidate.value ->> 'id'
                AND failure.coverage_key = candidate.value ->> 'coverage'
+            LEFT JOIN refetch_requests AS request
+                ON request.target_id = candidate.value ->> 'id'
             "#,
         )
         .bind(self.candidates(targets, &BTreeMap::new())?)
@@ -282,8 +305,11 @@ impl RefetchRepository {
             LEFT JOIN refetch_failures AS failure
                 ON failure.target_id = candidate.value ->> 'id'
                AND failure.coverage_key = candidate.value ->> 'coverage'
+            LEFT JOIN refetch_requests AS request
+                ON request.target_id = candidate.value ->> 'id'
             WHERE failure.retry_at IS NULL OR failure.retry_at <= ?2
-            ORDER BY score.scored_at ASC NULLS FIRST,
+            ORDER BY request.requested_at ASC NULLS LAST,
+                     score.scored_at ASC NULLS FIRST,
                      candidate.value ->> 'reclaim' DESC NULLS LAST,
                      target_id ASC
             LIMIT 1
@@ -343,13 +369,7 @@ impl RefetchRepository {
         samples: Option<&[Sample]>,
     ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
-        release(
-            &mut tx,
-            generation,
-            next,
-            if samples.is_some() { None } else { Some(job) },
-        )
-        .await?;
+        release(&mut tx, generation, next, job, samples.is_some()).await?;
         if let Some(samples) = samples {
             let score = samples
                 .iter()
@@ -389,7 +409,7 @@ impl RefetchRepository {
         message: &str,
     ) -> Result<()> {
         let mut tx = self.pool.begin().await?;
-        release(&mut tx, generation, next, None).await?;
+        release(&mut tx, generation, next, job, true).await?;
         sqlx::query(
             r#"
             INSERT INTO refetch_failures(target_id, coverage_key, failed_at, retry_at, attempts, message)
@@ -420,15 +440,26 @@ async fn release(
     tx: &mut SqliteTransaction<'_>,
     generation: i64,
     next: i64,
-    job: Option<&Job>,
+    job: &Job,
+    finished: bool,
 ) -> Result<()> {
+    let next_job = (!finished)
+        .then_some(job)
+        .map(serde_json::to_string)
+        .transpose()?;
     let update = sqlx::query("UPDATE refetch_scheduler SET lease_until = 0, next_search_at = ?1, job = ?2 WHERE id = 1 AND generation = ?3")
-        .bind(next).bind(job.map(serde_json::to_string).transpose()?).bind(generation)
+        .bind(next).bind(next_job).bind(generation)
         .execute(&mut **tx).await?;
     ensure!(
         update.rows_affected() == 1,
         "refetch scheduler lease was replaced"
     );
+    if finished {
+        sqlx::query("DELETE FROM refetch_requests WHERE target_id = ?1")
+            .bind(&job.target_id)
+            .execute(&mut **tx)
+            .await?;
+    }
     Ok(())
 }
 

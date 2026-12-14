@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './http'
 import type { ContentType } from './types'
 
@@ -29,9 +29,10 @@ export interface RefetchChild {
   failure: { message: string; failedAt: string; retryAt: string } | null
 }
 
-interface RefetchDetails {
+export interface RefetchDetails {
   summary: RefetchSummary
   children: Record<string, RefetchChild>
+  queued: number
 }
 
 interface RefetchActivity {
@@ -46,6 +47,14 @@ interface RefetchActivity {
 
 const SCORE_POLL_INTERVAL = 30_000
 
+function detailsKey(kind: ContentType, id: number | string) {
+  return ['refetch', kind, id] as const
+}
+
+function detailsPath(kind: ContentType, id: number | string) {
+  return `/api/v1/refetch/${kind}/${encodeURIComponent(id)}`
+}
+
 export function useRefetchOverview() {
   return useQuery({
     queryKey: ['refetch', 'overview'],
@@ -56,9 +65,29 @@ export function useRefetchOverview() {
 
 export function useRefetchDetails(kind: ContentType, id: number | string) {
   return useQuery({
-    queryKey: ['refetch', kind, id],
-    queryFn: () => request<RefetchDetails>(`/api/v1/refetch/${kind}/${encodeURIComponent(id)}`),
-    refetchInterval: (query) => query.state.data ? SCORE_POLL_INTERVAL : false,
+    queryKey: detailsKey(kind, id),
+    queryFn: () => request<RefetchDetails>(detailsPath(kind, id)),
+    refetchInterval: (query) => {
+      const details = query.state.data
+      return details ? (details.queued > 0 ? 5_000 : SCORE_POLL_INTERVAL) : false
+    },
+  })
+}
+
+export function useQueueRefetch(kind: ContentType, id: number | string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: ['queue', ...detailsKey(kind, id)],
+    mutationFn: () => request<{ queued: number }>(detailsPath(kind, id), { method: 'POST' }),
+    onSuccess: (result) => {
+      const queryKey = detailsKey(kind, id)
+      if (result) {
+        queryClient.setQueryData<RefetchDetails>(queryKey, (details) =>
+          details && { ...details, queued: result.queued },
+        )
+      }
+      return queryClient.invalidateQueries({ queryKey })
+    },
   })
 }
 

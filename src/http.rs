@@ -44,7 +44,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/artists/{musicbrainz_id}", get(artist_details))
         .route("/v1/refetch", get(refetch_overview))
         .route("/v1/refetch/activity", get(refetch_activity))
-        .route("/v1/refetch/{kind}/{id}", get(refetch_details))
+        .route(
+            "/v1/refetch/{kind}/{id}",
+            get(refetch_details).post(enqueue_refetch),
+        )
         .route("/v1/sync", get(sync_status).post(start_sync));
     let api = if playback_enabled {
         api.route(
@@ -102,21 +105,44 @@ async fn refetch_activity(State(state): State<Arc<AppState>>) -> Response {
 
 async fn refetch_details(
     State(state): State<Arc<AppState>>,
-    Path((kind, id)): Path<(String, String)>,
+    Path(item): Path<(String, String)>,
 ) -> Response {
     let Some(refetch) = &state.refetch else {
         return StatusCode::NO_CONTENT.into_response();
     };
-    if !matches!(kind.as_str(), "movie" | "series" | "artist") {
+    let Some(parent) = refetch_parent(item) else {
         return api_not_found().await;
-    }
-    match refetch
-        .details(&format!("{kind}:{}", id.to_ascii_lowercase()))
-        .await
-    {
+    };
+    match refetch.details(&parent).await {
         Ok(details) => Json(details).into_response(),
         Err(error) => internal_error(error),
     }
+}
+
+async fn enqueue_refetch(
+    State(state): State<Arc<AppState>>,
+    Path(item): Path<(String, String)>,
+) -> Response {
+    let Some(refetch) = &state.refetch else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    let Some(parent) = refetch_parent(item) else {
+        return api_not_found().await;
+    };
+    match refetch.enqueue(&parent).await {
+        Ok(0) => api_not_found().await,
+        Ok(queued) => (
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({ "queued": queued })),
+        )
+            .into_response(),
+        Err(error) => internal_error(error),
+    }
+}
+
+fn refetch_parent((kind, id): (String, String)) -> Option<String> {
+    matches!(kind.as_str(), "movie" | "series" | "artist")
+        .then(|| format!("{kind}:{}", id.to_ascii_lowercase()))
 }
 
 /// Browser-facing metadata for one configured instance. The frontend joins
@@ -596,12 +622,17 @@ mod tests {
     }
 
     async fn minimal_app_with_pool() -> (axum::Router, sqlx::SqlitePool) {
+        let (state, pool) = minimal_state_with_pool().await;
+        (router(state), pool)
+    }
+
+    async fn minimal_state_with_pool() -> (AppState, sqlx::SqlitePool) {
         let pool = database::test_pool().await;
         let collection_port: Arc<dyn CollectionRepository> =
             Arc::new(SqliteCollectionRepository::new(pool.clone()));
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
-        let app = router(AppState {
+        let state = AppState {
             refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
@@ -612,8 +643,58 @@ mod tests {
             ),
             playback: None,
             instances: Arc::new(Vec::new()),
-        });
-        (app, pool)
+        };
+        (state, pool)
+    }
+
+    #[tokio::test]
+    async fn refetch_calculation_endpoint_queues_owned_targets() {
+        let (mut state, pool) = minimal_state_with_pool().await;
+        sqlx::raw_sql(
+            "INSERT INTO instances(id,name,kind,config_order) VALUES ('arr','Arr','radarr',0);
+             INSERT INTO movie_snapshots(instance_id,tmdb_id,title,year,size_on_disk_bytes,file_count)
+                 VALUES ('arr',550,'Movie',2024,100,1);",
+        )
+        .execute(&pool)
+        .await
+        .expect("seed movie");
+        let config = crate::config::RefetchConfig {
+            search_interval: Duration::from_secs(300),
+            retry_interval: Duration::from_secs(3600),
+            metadata_interval: Duration::from_secs(21600),
+            prowlarr: Vec::new(),
+            usenet_groups: Default::default(),
+        };
+        let request = |method: &str, id| {
+            Request::builder()
+                .method(method)
+                .uri(format!("/api/v1/refetch/movie/{id}"))
+                .body(Body::empty())
+                .expect("request")
+        };
+        let disabled = router(state.clone())
+            .oneshot(request("POST", 550))
+            .await
+            .expect("response");
+        assert_eq!(disabled.status(), StatusCode::NO_CONTENT);
+
+        state.refetch = Some(super::RefetchRepository::new(pool, &config, &[]));
+        let app = router(state);
+        for (id, status) in [(999, StatusCode::NOT_FOUND), (550, StatusCode::ACCEPTED)] {
+            let response = app
+                .clone()
+                .oneshot(request("POST", id))
+                .await
+                .expect("response");
+            assert_eq!(response.status(), status);
+        }
+        let details = app.oneshot(request("GET", 550)).await.expect("response");
+        let body = to_bytes(details.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let details: Value = serde_json::from_slice(&body).expect("details JSON");
+        assert_eq!(details["queued"], 1);
+        assert!(details["summary"]["score"].is_null());
     }
 
     fn content_type_of(response: &axum::response::Response) -> String {
