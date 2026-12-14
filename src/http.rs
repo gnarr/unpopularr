@@ -33,6 +33,10 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     let playback_enabled = state.playback.is_some();
     let api = Router::new()
+        .route(
+            "/v1/version",
+            get(|| async { Json(serde_json::json!({ "version": env!("CARGO_PKG_VERSION") })) }),
+        )
         .route("/v1/content", get(all_content))
         .route("/v1/instances", get(instances))
         .route("/v1/series/{tvdb_id}", get(series_details))
