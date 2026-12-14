@@ -16,6 +16,7 @@ use crate::{config::RefetchConfig, instances::Instance};
 pub struct RefetchRepository {
     pool: SqlitePool,
     configuration: u64,
+    interval_ms: i64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -90,8 +91,9 @@ struct Status {
 #[derive(FromRow)]
 pub(super) struct Scheduler {
     pub generation: i64,
-    pub next_search_at: i64,
-    pub lease_until: i64,
+    next_search_at: i64,
+    lease_until: i64,
+    last_reserved_at: Option<i64>,
     job: Option<String>,
 }
 
@@ -117,6 +119,7 @@ impl RefetchRepository {
         Self {
             pool,
             configuration: inventory::configuration_key(config, instances),
+            interval_ms: i64::try_from(config.search_interval.as_millis()).unwrap_or(i64::MAX),
         }
     }
 
@@ -191,11 +194,7 @@ impl RefetchRepository {
             .iter()
             .map(|status| status.retry_at.unwrap_or(now).max(now))
             .min();
-        let next_search = eligible_at.map(|eligible| {
-            eligible
-                .max(scheduler.next_search_at)
-                .max(scheduler.lease_until)
-        });
+        let next_search = eligible_at.map(|eligible| eligible.max(self.ready_at(&scheduler)));
         let rated = statuses.iter().filter(|row| row.score.is_some()).count();
         Ok(Activity {
             current_target: job.as_ref().map(|job| job.target_id.clone()),
@@ -297,8 +296,18 @@ impl RefetchRepository {
     }
 
     pub(super) async fn scheduler(&self) -> Result<Scheduler> {
-        Ok(sqlx::query_as("SELECT generation, next_search_at, lease_until, job FROM refetch_scheduler WHERE id = 1")
+        Ok(sqlx::query_as("SELECT generation, next_search_at, lease_until, last_reserved_at, job FROM refetch_scheduler WHERE id = 1")
             .fetch_one(&self.pool).await?)
+    }
+
+    pub(super) fn ready_at(&self, scheduler: &Scheduler) -> i64 {
+        let interval_ends = scheduler
+            .last_reserved_at
+            .map_or(0, |time| time.saturating_add(self.interval_ms));
+        scheduler
+            .next_search_at
+            .max(scheduler.lease_until)
+            .max(interval_ends)
     }
 
     pub(super) async fn reserve(
@@ -311,8 +320,9 @@ impl RefetchRepository {
         Ok(sqlx::query_scalar(
             r#"
             UPDATE refetch_scheduler
-            SET generation = generation + 1, lease_until = ?1, job = ?2
+            SET generation = generation + 1, lease_until = ?1, job = ?2, last_reserved_at = ?4
             WHERE id = 1 AND generation = ?3 AND lease_until <= ?4 AND next_search_at <= ?4
+                AND (last_reserved_at IS NULL OR last_reserved_at <= ?4 - ?5)
             RETURNING generation
             "#,
         )
@@ -320,6 +330,7 @@ impl RefetchRepository {
         .bind(serde_json::to_string(job)?)
         .bind(scheduler.generation)
         .bind(now)
+        .bind(self.interval_ms)
         .fetch_optional(&self.pool)
         .await?)
     }

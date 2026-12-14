@@ -30,7 +30,7 @@ async fn seeded(kind: &str) -> SqlitePool {
 }
 
 async fn clear_cooldown(pool: &SqlitePool) {
-    sqlx::query("UPDATE refetch_scheduler SET next_search_at = 0")
+    sqlx::query("UPDATE refetch_scheduler SET next_search_at = 0, last_reserved_at = NULL")
         .execute(pool)
         .await
         .expect("advance scheduler clock");
@@ -81,6 +81,7 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
             )
             .await
             .expect("save");
+        clear_cooldown(&pool).await;
     }
     assert_eq!(
         repository
@@ -218,6 +219,13 @@ async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown
         .expect("pending job");
     assert_eq!(job.completed_searches, 1);
     assert_eq!(job.fallback.len(), 1);
+    let slower = RefetchConfig {
+        search_interval: Duration::from_secs(900),
+        ..config()
+    };
+    let slower_repository = RefetchRepository::new(pool.clone(), &slower, &instances);
+    let state = repository.scheduler().await.expect("scheduler");
+    assert!(slower_repository.ready_at(&state) > repository.ready_at(&state));
 
     clear_cooldown(&pool).await;
     restarted.tick().await.expect("fallback");

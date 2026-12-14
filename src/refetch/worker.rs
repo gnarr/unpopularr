@@ -109,7 +109,7 @@ impl RefetchWorker {
     async fn tick(&self) -> Result<Duration> {
         let now = Utc::now().timestamp_millis();
         let state = self.repository.scheduler().await?;
-        let wait_until = state.next_search_at.max(state.lease_until);
+        let wait_until = self.repository.ready_at(&state);
         if wait_until > now {
             return Ok(TICK.min(Duration::from_millis((wait_until - now) as u64)));
         }
