@@ -13,6 +13,7 @@ export interface CatalogSettings {
   // Empty array means "all instances".
   instanceIds: string[]
   neverPlayedOnly: boolean
+  showRefetch: boolean
   sorting: SortingState
 }
 
@@ -34,6 +35,7 @@ const SORTABLE_COLUMN_IDS = new Set<string>([
   'lastPlayed',
   'popularity',
   'reclaim',
+  'refetch',
 ])
 
 export const DEFAULT_SETTINGS: CatalogSettings = {
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: CatalogSettings = {
   types: ALL_TYPES,
   instanceIds: [],
   neverPlayedOnly: false,
+  showRefetch: true,
   sorting: [{ id: 'sizeOnDiskBytes', desc: true }],
 }
 
@@ -87,6 +90,8 @@ export function parseCatalogSettings(raw: string | null): CatalogSettings {
       typeof record.neverPlayedOnly === 'boolean'
         ? record.neverPlayedOnly
         : DEFAULT_SETTINGS.neverPlayedOnly,
+    showRefetch:
+      typeof record.showRefetch === 'boolean' ? record.showRefetch : DEFAULT_SETTINGS.showRefetch,
     sorting: parseSorting(record.sorting),
   }
 }

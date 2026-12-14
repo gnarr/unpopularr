@@ -1,21 +1,24 @@
 import { useMemo } from 'react'
 import { flexRender, useTable, type SortingState } from '@tanstack/react-table'
 import type { ContentItem } from '../api/types'
+import type { RefetchSummary } from '../api/refetch'
 import { isNeverPlayed, rowId } from '../lib/content'
 import { buildColumns, catalogTableFeatures } from './columns'
 
 export function CatalogTable({
   items,
   hasPlayback,
+  refetch,
   sorting,
   onSortingChange,
 }: {
   items: ContentItem[]
   hasPlayback: boolean
+  refetch?: Record<string, RefetchSummary>
   sorting: SortingState
   onSortingChange: (sorting: SortingState) => void
 }) {
-  const columns = useMemo(() => buildColumns(hasPlayback), [hasPlayback])
+  const columns = useMemo(() => buildColumns(hasPlayback, refetch), [hasPlayback, refetch])
 
   const table = useTable({
     features: catalogTableFeatures,

@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-table'
 import { Link } from 'react-router'
 import type { ContentItem } from '../api/types'
+import type { RefetchSummary } from '../api/refetch'
 import {
   POPULARITY_HINT,
   RECLAIM_HINT,
@@ -16,11 +17,13 @@ import {
   detailLabel,
   detailPath,
   isNeverPlayed,
+  rowId,
   year,
 } from '../lib/content'
 import { absoluteTime, formatAge, formatBytes, formatDuration, relativeTime } from '../lib/format'
 import { TypeBadge } from '../components/TypeBadge'
 import { InstanceChips } from '../components/InstanceChips'
+import { REFETCH_HINT } from '../components/RefetchScore'
 
 export const catalogTableFeatures = tableFeatures({
   rowSortingFeature,
@@ -32,7 +35,7 @@ export const catalogTableFeatures = tableFeatures({
 type CatalogColumn = ColumnDef<typeof catalogTableFeatures, ContentItem, any>
 const helper = createColumnHelper<typeof catalogTableFeatures, ContentItem>()
 
-export function buildColumns(hasPlayback: boolean): CatalogColumn[] {
+export function buildColumns(hasPlayback: boolean, refetch?: Record<string, RefetchSummary>): CatalogColumn[] {
   const base: CatalogColumn[] = [
     helper.accessor('contentType', {
       header: 'Type',
@@ -104,7 +107,10 @@ export function buildColumns(hasPlayback: boolean): CatalogColumn[] {
     }),
   ]
 
-  if (!hasPlayback) return base
+  const refetchColumns = refetch ? [
+    scoreColumn('refetch', 'Refetch', REFETCH_HINT, (item) => refetch[rowId(item)]?.score ?? null),
+  ] : []
+  if (!hasPlayback) return [...base, ...refetchColumns]
 
   return [
     ...base,
@@ -165,6 +171,7 @@ export function buildColumns(hasPlayback: boolean): CatalogColumn[] {
     ),
     scoreColumn('popularity', 'Popularity', POPULARITY_HINT, (item) => item.popularityScore),
     scoreColumn('reclaim', 'Reclaim', RECLAIM_HINT, (item) => item.reclaimScore),
+    ...refetchColumns,
   ]
 }
 

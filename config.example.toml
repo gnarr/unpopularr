@@ -33,6 +33,25 @@ run_on_startup = true
 #   { from = "/data/media/tv", to = "/media/tv" },
 # ]
 
+# Optional. Uncomment [refetch] to enable background release searches.
+# [refetch]
+# search_interval_seconds = 300
+# retry_interval_seconds = 3600
+# metadata_interval_seconds = 21600
+#
+# Optional mapping for known independent Usenet access. Use the same group
+# for indexers that rely on the same Usenet access. The numeric ID belongs to
+# the Arr instance, as returned by its indexer API.
+# [refetch.usenet_groups]
+# "radarr-hd/3" = "primary"
+# "sonarr-hd/5" = "primary"
+#
+# Optional Prowlarr instance. Repeat for additional instances.
+# [[refetch.prowlarr]]
+# id = "prowlarr"
+# base_url = "http://prowlarr:9696"
+# api_key_env = "PROWLARR_API_KEY"
+
 [[instances]]
 id = "radarr-hd"
 name = "Radarr HD"

@@ -1,9 +1,11 @@
 import type { SeriesSeasonDetail } from '../api/types'
+import type { RefetchChild } from '../api/refetch'
+import { RefetchEvidence } from '../components/RefetchScore'
 import { absoluteTime, formatBytes, relativeTime } from '../lib/format'
 import { EpisodeGrid } from './EpisodeGrid'
 import { releasedEpisodeCount } from './episodeDisplay'
 
-export function SeasonCard({ season }: { season: SeriesSeasonDetail }) {
+export function SeasonCard({ season, refetch }: { season: SeriesSeasonDetail; refetch?: RefetchChild }) {
   const { playback } = season
   const neverWatched =
     playback !== null && playback.playCount === 0 && season.episodesWithFiles > 0
@@ -49,6 +51,7 @@ export function SeasonCard({ season }: { season: SeriesSeasonDetail }) {
           )}
         </span>
       </header>
+      {refetch && <div className="px-4 pt-3"><RefetchEvidence child={refetch} /></div>}
       <div className="p-3">
         {season.episodes.length > 0 ? (
           <EpisodeGrid seasonNumber={season.seasonNumber} episodes={season.episodes} />

@@ -10,6 +10,17 @@ use crate::{
     refetch::{Source, calculate},
 };
 
+#[test]
+fn normalizes_base32_and_hex_swarm_ids_to_the_same_identity() {
+    let hex = "0000000000000000000000000000000000000001";
+    assert_eq!(normalize_swarm_hash(hex).as_deref(), Some(hex));
+    assert_eq!(
+        normalize_swarm_hash("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB").as_deref(),
+        Some(hex)
+    );
+    assert!(normalize_swarm_hash("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0").is_none());
+}
+
 fn config() -> RefetchConfig {
     RefetchConfig {
         search_interval: Duration::from_secs(300),

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { useContent } from '../api/queries'
+import { useRefetchOverview } from '../api/refetch'
 import type { ContentType } from '../api/types'
 import { playbackAvailable } from '../lib/content'
 import { matchesFilters, type CatalogFilters } from '../lib/filters'
@@ -15,6 +16,7 @@ import { useCatalogSettings } from './catalogSettings'
 export function CatalogView() {
   const navigate = useNavigate()
   const content = useContent()
+  const refetch = useRefetchOverview()
   const [settings, update, resetFilters] = useCatalogSettings()
 
   const items = useMemo(() => content.data ?? [], [content.data])
@@ -80,6 +82,8 @@ export function CatalogView() {
         neverPlayedOnly={settings.neverPlayedOnly}
         onNeverPlayedOnly={(value) => update({ neverPlayedOnly: value })}
         hasPlayback={hasPlayback}
+        showRefetch={refetch.data ? settings.showRefetch : undefined}
+        onShowRefetch={(showRefetch) => update({ showRefetch })}
       />
       {!hasPlayback && (
         <div className="rounded-md border border-slate-800 bg-slate-900/50 px-4 py-3 text-sm text-slate-400">
@@ -96,6 +100,7 @@ export function CatalogView() {
         <CatalogTable
           items={filtered}
           hasPlayback={hasPlayback}
+          refetch={settings.showRefetch ? refetch.data?.items : undefined}
           sorting={settings.sorting}
           onSortingChange={(sorting) => update({ sorting })}
         />

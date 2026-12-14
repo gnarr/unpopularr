@@ -13,6 +13,7 @@ describe('catalogSettings', () => {
       types: ['movie', 'series'],
       instanceIds: ['radarr-hd'],
       neverPlayedOnly: true,
+      showRefetch: false,
       sorting: [{ id: 'plays', desc: false }],
     }
     expect(parseCatalogSettings(serializeCatalogSettings(settings))).toEqual(settings)
@@ -68,6 +69,7 @@ describe('catalogSettings', () => {
       types: ['artist'],
       instanceIds: [],
       neverPlayedOnly: false,
+      showRefetch: true,
       sorting: [{ id: 'sizeOnDiskBytes', desc: true }],
     })
   })
@@ -85,7 +87,7 @@ describe('catalogSettings', () => {
   })
 
   it('keeps a sort on the score columns in either direction', () => {
-    for (const id of ['popularity', 'reclaim']) {
+    for (const id of ['popularity', 'reclaim', 'refetch']) {
       for (const desc of [false, true]) {
         const raw = JSON.stringify({ sorting: [{ id, desc }] })
         expect(parseCatalogSettings(raw).sorting).toEqual([{ id, desc }])

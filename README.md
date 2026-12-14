@@ -222,6 +222,82 @@ Never-played content with known playback counts as fully idle. As with
 popularity, "never played" means "no playback Tautulli recorded", so media
 older than your Tautulli history can look more idle than it really is.
 
+### Refetch score
+
+Refetch estimates how easily you could reacquire a suitable copy of owned
+media on a 0–100 scale. Add `[refetch]` to opt in. Refetch works without a
+playback source. The catalog has a sortable Refetch column and remembers the
+**Show Refetch** setting. Open a movie, season, or album to see the last score,
+the evidence used, and any subsequent failure. Activity shows the search
+queue, the oldest score, and the next eligible search.
+
+The worker waits five minutes between searches by default. This is a global
+interval across all instances, season and episode searches, and retries.
+Unrated targets go first, ordered by the current parent Reclaim score, then
+by target ID. Once everything has a score, the oldest result goes first.
+Failures start with a one-hour retry delay, which grows on repeated failures.
+HTTP rate limits can extend the global cooldown. Scores, coverage, evidence,
+and scheduler progress survive restarts in SQLite.
+
+The worker uses interactive release search GETs and never follows release
+download URLs. Arr may update its internal search history, indexer health,
+and interactive results cache as part of serving a search. Catalog, detail,
+and Activity reads use SQLite only. The upstream endpoints and response
+contracts are documented in the [Radarr release controller],
+[Sonarr release controller], and [Lidarr release controller].
+
+A release must match the target and meet the upstream quality and other
+requirements. Refetch ignores known rejections caused by the existing file,
+such as an already-met cutoff. Retention and compatibility rejections still
+apply. An empty successful search contributes zero. HTTP errors, malformed
+responses, reported indexer outages, and incomplete owned-episode coverage
+leave the previous result and timestamp in place. Arr can hide a per-indexer
+failure behind a successful response without a health report, so the score
+reflects the results the upstream app exposes.
+
+| Source | Weight | Seeders for full weight |
+|---|---:|---:|
+| Private torrent | 0.85 | 5 |
+| Semi-private torrent | 0.50 | 15 |
+| Public torrent | 0.30 | 50 |
+| Torrent with unknown privacy | 0.20 | 50 |
+| Usenet | 0.80 | — |
+
+Torrent evidence increases linearly to the full weight and contributes zero
+when the seeder count is missing. Refetch keeps the strongest evidence per
+independent source. Known tracker mirrors, shared swarm hashes, and matching
+release fingerprints are grouped. An optional `[[refetch.prowlarr]]` per
+Prowlarr instance supplies tracker definitions and privacy, refreshed every
+six hours by default. Matching checks the feed's URL or uniquely matched
+credential, Prowlarr indexer ID, and protocol. Uncertain matches retain
+unknown privacy. Prowlarr keys come from environment variables. See the
+[configuration example](config.example.toml) and the [Prowlarr indexer resource].
+
+Usenet evidence defaults to one group because indexer names alone cannot
+establish independent access. Use `[refetch.usenet_groups]` to identify known
+independent access by Arr instance ID and local indexer ID. Indexers on the
+same access path belong in the same group. Identical postings count once
+even across groups. Unverified sources are discounted when verified
+alternatives already provide evidence for the same protocol.
+
+With trusted evidence `T` from private torrents and independent Usenet and
+other evidence `U`, the score is
+`round(100 × (1 − 2^(−2 × (T + min(U, 1.15)))))`.
+The cap is 88 until two trusted sources contribute positive evidence, and
+public-only availability is capped at 80.
+
+Movies and albums use the highest result from any owning instance.
+For each owned episode, a suitable pack or individual release can contribute.
+The worker searches individual episodes when a season search provides no
+positive evidence for them. A season, series, or artist reports the weakest
+owned-child score and oldest successful child timestamp after full coverage.
+Ownership changes make affected results unknown until rescored.
+
+[Radarr release controller]: https://github.com/Radarr/Radarr/blob/develop/src/Radarr.Api.V3/Indexers/ReleaseController.cs
+[Sonarr release controller]: https://github.com/Sonarr/Sonarr/blob/develop/src/Sonarr.Api.V3/Indexers/ReleaseController.cs
+[Lidarr release controller]: https://github.com/Lidarr/Lidarr/blob/develop/src/Lidarr.Api.V1/Indexers/ReleaseController.cs
+[Prowlarr indexer resource]: https://github.com/Prowlarr/Prowlarr/blob/develop/src/Prowlarr.Api.V1/Indexers/IndexerResource.cs
+
 ## Web UI
 
 The binary also serves a small web UI at the same address as the API. Open the
