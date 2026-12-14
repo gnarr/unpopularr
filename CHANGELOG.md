@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.13.0](https://github.com/gnarr/unpopularr/compare/e3881bc751f6e68d8a66939c7a244342c5bc5778..0.13.0) - 2026-12-14
+#### Features
+- (**refetch**) add availability scoring domain (#60) - ([e3881bc](https://github.com/gnarr/unpopularr/commit/e3881bc751f6e68d8a66939c7a244342c5bc5778)) - Gunnar Cortes
+
+- - -
+
 ## [0.12.3](https://github.com/gnarr/unpopularr/compare/1962512d38e4d202955461e9129338068f434274..0.12.3) - 2026-12-12
 #### Bug Fixes
 - (**deps**) update dependency react-router to v8 (#59) - ([a6abbcc](https://github.com/gnarr/unpopularr/commit/a6abbcc3ce4fb6c7dd6d6a61dd53d4a5a4e5f70c)) - renovate[bot]
