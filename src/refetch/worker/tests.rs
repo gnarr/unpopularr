@@ -298,3 +298,88 @@ async fn artist_summary_requires_all_owned_albums_and_uses_oldest_timestamp() {
     );
     assert!(overview["items"].get("artist:unowned").is_none());
 }
+
+#[tokio::test]
+async fn persists_unfinished_multi_instance_movie_and_keeps_best_copy() {
+    let server = MockServer::start().await;
+    let pool = seeded("radarr").await;
+    sqlx::raw_sql(
+        "INSERT INTO instances(id,name,kind,config_order,last_successful_sync_at) VALUES ('second','Second','radarr',1,'2026-01-01T00:00:00Z');
+         INSERT INTO movie_snapshots(instance_id,tmdb_id,title,year,size_on_disk_bytes,file_count)
+             VALUES ('arr',10,'Movie',2020,10,1),('second',10,'Movie',2020,10,1);"
+    ).execute(&pool).await.expect("seed both copies");
+    let mut instances = Vec::new();
+    for (instance_id, protocol) in [("arr", "torrent"), ("second", "usenet")] {
+        let endpoint = |resource| format!("/{instance_id}/api/v3/{resource}");
+        for resource in ["indexer", "health"] {
+            Mock::given(method("GET"))
+                .and(path(endpoint(resource)))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+                .mount(&server)
+                .await;
+        }
+        Mock::given(method("GET"))
+            .and(path(endpoint("movie")))
+            .and(query_param("tmdbId", "10"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([{"id":99,"tmdbId":10}])))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(endpoint("release")))
+            .and(query_param("movieId", "99"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+                {"title":"Movie", "indexer":"Indexer", "indexerId":8, "protocol":protocol,
+                 "seeders":50, "mappedMovieId":99, "approved":true, "rejections":[]}
+            ])))
+            .expect(1)
+            .mount(&server)
+            .await;
+        instances.push(Instance {
+            id: instance_id.into(),
+            name: instance_id.into(),
+            kind: InstanceKind::Radarr,
+            base_url: Url::parse(&format!("{}/{instance_id}/", server.uri())).expect("mock URL"),
+            external_url: None,
+            api_key: "secret".into(),
+            config_order: 0,
+        });
+    }
+
+    let instances = Arc::new(instances);
+    let repository = RefetchRepository::new(pool.clone(), &config(), &instances);
+    let make_worker = || {
+        RefetchWorker::new(
+            repository.clone(),
+            CatalogService::new(Arc::new(SqliteCatalogRepository::new(pool.clone()))),
+            Arc::clone(&instances),
+            &config(),
+        )
+        .expect("worker")
+    };
+
+    make_worker()
+        .tick()
+        .await
+        .expect("persist unfinished movie");
+    let job = repository
+        .scheduler()
+        .await
+        .expect("scheduler")
+        .job()
+        .expect("round trip work")
+        .expect("pending job");
+    assert_eq!(job.completed_searches, 1);
+    assert_eq!(job.best[&WHOLE_ITEM].result.score, 24);
+    assert_eq!(job.best[&WHOLE_ITEM].episode, None);
+
+    clear_cooldown(&pool).await;
+    make_worker().tick().await.expect("finish movie");
+    let details =
+        serde_json::to_value(repository.details("movie:10").await.expect("details")).expect("json");
+    assert_eq!(details["summary"]["score"], 67);
+    assert_eq!(
+        details["children"]["10"]["samples"][0]["instanceId"],
+        "second"
+    );
+}
