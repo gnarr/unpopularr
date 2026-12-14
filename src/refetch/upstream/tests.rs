@@ -50,17 +50,6 @@ async fn setup(server: &MockServer, version: u8, indexers: serde_json::Value) {
         .respond_with(ResponseTemplate::new(200).set_body_json(indexers))
         .mount(server)
         .await;
-    let health = if version == 3 {
-        json!([{"source":"IndexerSearchCheck","wikiUrl":"https://wiki.servarr.com/sonarr/system#no-indexers-available-with-automatic-search-enabled-sonarr-will-not-provide-any-automatic-search-results"}])
-    } else {
-        json!([])
-    };
-    Mock::given(method("GET"))
-        .and(path(format!("/proxy/api/v{version}/health")))
-        .and(header("X-Api-Key", "arr-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(health))
-        .mount(server)
-        .await;
 }
 
 #[tokio::test]
@@ -206,32 +195,26 @@ async fn lidarr_reads_album_releases_and_accepts_protocol_class_names() {
 }
 
 #[tokio::test]
-async fn interactive_indexer_outage_rejects_an_empty_result() {
+async fn search_accepts_empty_results_when_no_interactive_indexers_are_available() {
     let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/proxy/api/v3/indexer"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-        .mount(&server)
-        .await;
+    setup(&server, 3, json!([])).await;
     Mock::given(method("GET")).and(path("/proxy/api/v3/health"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {"source":"IndexerSearchCheck","wikiUrl":"https://wiki.servarr.com/sonarr/system#no-indexers-available-with-interactive-search-enabled"}
-        ]))).mount(&server).await;
+        ]))).expect(0).mount(&server).await;
     Mock::given(path("/proxy/api/v3/release"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
-        .expect(0)
+        .expect(1)
         .mount(&server)
         .await;
     let client = SearchClient::new(&config()).expect("client");
-    let error = client
+    let releases = client
         .search(
             &instance(&server, InstanceKind::Sonarr),
             Search::Episode(42),
         )
         .await
-        .expect_err("interactive outage");
-    assert_eq!(
-        error.message,
-        "Upstream reports unavailable interactive indexers"
-    );
+        .expect("successful release response");
+    assert!(releases.is_empty());
+    assert_eq!(calculate(&[]).score, 0);
 }

@@ -249,11 +249,10 @@ contracts are documented in the [Radarr release controller],
 A release must match the target and meet the upstream quality and other
 requirements. Refetch ignores known rejections caused by the existing file,
 such as an already-met cutoff. Retention and compatibility rejections still
-apply. An empty successful search contributes zero. HTTP errors, malformed
-responses, reported indexer outages, and incomplete owned-episode coverage
-leave the previous result and timestamp in place. Arr can hide a per-indexer
-failure behind a successful response without a health report, so the score
-reflects the results the upstream app exposes.
+apply. Refetch scores the releases Arr returns regardless of how many indexers
+are unavailable. An empty successful search contributes zero. HTTP errors,
+malformed responses, and incomplete owned-episode coverage leave the previous
+result and timestamp in place.
 
 | Source | Weight | Seeders for full weight |
 |---|---:|---:|
