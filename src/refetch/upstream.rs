@@ -462,7 +462,8 @@ fn normalize_swarm_hash(hash: &str) -> Option<String> {
         return None;
     }
     let mut hex = String::with_capacity(40);
-    for chunk in hash.as_bytes().chunks_exact(8) {
+    let (chunks, _) = hash.as_bytes().as_chunks::<8>();
+    for chunk in chunks {
         let bits = chunk.iter().try_fold(0_u64, |bits, byte| {
             let digit = match byte.to_ascii_uppercase() {
                 letter @ b'A'..=b'Z' => letter - b'A',
