@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSeries } from '../api/queries'
+import { useRefetchDetails } from '../api/refetch'
 import { ApiError } from '../api/http'
 import type { SeriesDetails } from '../api/types'
 import { Button } from '../components/Button'
@@ -8,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
+import { RefetchScore } from '../components/RefetchScore'
 import { EpisodeLegend } from './EpisodeLegend'
 import { EpisodePlaybackStrip } from './EpisodePlaybackStrip'
 import { buildEpisodeStrip } from './episodeStrip'
@@ -50,6 +52,7 @@ function NotFound({ raw, onBack }: { raw?: string; onBack: () => void }) {
 }
 
 function SeriesDetail({ data }: { data: SeriesDetails }) {
+  const { data: refetch } = useRefetchDetails('series', data.tvdbId)
   const { playback } = data
   const watchStrip = buildEpisodeStrip(data.seasons)
 
@@ -71,6 +74,7 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
+      {refetch && refetch.summary.total > 0 && <RefetchScore summary={refetch.summary} />}
 
       {playback !== null && watchStrip.hasWatchData && (
         <section className="rounded-lg border border-slate-800 bg-slate-900/40">
@@ -96,7 +100,7 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
           <p className="text-sm text-slate-400">No season file data.</p>
         ) : (
           data.seasons.map((season) => (
-            <SeasonCard key={season.seasonNumber} season={season} />
+            <SeasonCard key={season.seasonNumber} season={season} refetch={refetch?.children[String(season.seasonNumber)]} />
           ))
         )}
         {data.unattributedPlayCount !== null && data.unattributedPlayCount > 0 && (

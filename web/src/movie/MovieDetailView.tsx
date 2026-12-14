@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMovie } from '../api/queries'
+import { useRefetchDetails } from '../api/refetch'
 import { ApiError } from '../api/http'
 import type { MovieDetails } from '../api/types'
 import { Button } from '../components/Button'
@@ -8,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
+import { RefetchEvidence } from '../components/RefetchScore'
 import { MoviePlaybackChart } from './MoviePlaybackChart'
 
 export function MovieDetailView() {
@@ -47,6 +49,8 @@ function NotFound({ raw, onBack }: { raw?: string; onBack: () => void }) {
 }
 
 function MovieDetail({ data }: { data: MovieDetails }) {
+  const { data: refetch } = useRefetchDetails('movie', data.tmdbId)
+  const child = refetch?.children[String(data.tmdbId)]
   return (
     <div className="space-y-6">
       <Link to="/" className="inline-block text-sm text-slate-400 hover:text-slate-200">
@@ -65,6 +69,7 @@ function MovieDetail({ data }: { data: MovieDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
+      {child && <RefetchEvidence child={child} />}
 
       {data.playback !== null && data.dailyPlayback.length > 0 && (
         <section className="rounded-lg border border-slate-800 bg-slate-900/40">

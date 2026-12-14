@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { useArtist } from '../api/queries'
+import { useRefetchDetails } from '../api/refetch'
 import { ApiError } from '../api/http'
 import type { ArtistDetails } from '../api/types'
 import { Button } from '../components/Button'
@@ -8,6 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
+import { RefetchEvidence, RefetchScore } from '../components/RefetchScore'
 import { formatBytes } from '../lib/format'
 
 export function ArtistDetailView() {
@@ -47,6 +49,7 @@ function NotFound({ raw, onBack }: { raw?: string; onBack: () => void }) {
 }
 
 function ArtistDetail({ data }: { data: ArtistDetails }) {
+  const { data: refetch } = useRefetchDetails('artist', data.musicBrainzId)
   return (
     <div className="space-y-6">
       <Link to="/" className="inline-block text-sm text-slate-400 hover:text-slate-200">
@@ -64,6 +67,7 @@ function ArtistDetail({ data }: { data: ArtistDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
+      {refetch && refetch.summary.total > 0 && <RefetchScore summary={refetch.summary} />}
 
       <section className="rounded-lg border border-slate-800 bg-slate-900/40">
         <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
@@ -85,26 +89,35 @@ function ArtistDetail({ data }: { data: ArtistDetails }) {
                   <th className="border-b border-slate-800 px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-400">
                     Files
                   </th>
+                  {refetch && <th className="sr-only">Refetch</th>}
                 </tr>
               </thead>
               <tbody>
-                {data.albums.map((album) => (
-                  <tr key={album.musicBrainzId} className="hover:bg-slate-800/30">
-                    <td className="border-b border-slate-800/60 px-3 py-1.5 text-slate-200">
-                      {album.title || (
-                        // Pre-migration snapshot rows lack titles until the
-                        // next Lidarr sync fills them.
-                        <span className="italic text-slate-500">Unknown album</span>
+                {data.albums.map((album) => {
+                  const child = refetch?.children[album.musicBrainzId]
+                  return (
+                    <tr key={album.musicBrainzId} className="hover:bg-slate-800/30">
+                      <td className="border-b border-slate-800/60 px-3 py-1.5 text-slate-200">
+                        {album.title || (
+                          // Pre-migration snapshot rows lack titles until the
+                          // next Lidarr sync fills them.
+                          <span className="italic text-slate-500">Unknown album</span>
+                        )}
+                      </td>
+                      <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
+                        {formatBytes(album.sizeOnDiskBytes)}
+                      </td>
+                      <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
+                        {album.fileCount.toLocaleString()}
+                      </td>
+                      {refetch && (
+                        <td className="border-b border-slate-800/60 px-3 py-1.5">
+                          {child && <RefetchEvidence child={child} />}
+                        </td>
                       )}
-                    </td>
-                    <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
-                      {formatBytes(album.sizeOnDiskBytes)}
-                    </td>
-                    <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
-                      {album.fileCount.toLocaleString()}
-                    </td>
-                  </tr>
-                ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

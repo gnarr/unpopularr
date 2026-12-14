@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -58,8 +58,8 @@ pub struct Score {
     pub evidence: Vec<Evidence>,
 }
 
-/// Score the releases that could replace one owned item. Count only the
-/// strongest release in groups connected by a source or a shared payload.
+/// Score the releases that could replace one owned item, taking the strongest
+/// evidence first and using each source and payload at most once.
 pub fn calculate(releases: &[Release]) -> Score {
     let has_grouped_usenet = releases.iter().any(|release| {
         release.source == Source::Usenet && release.source_id.starts_with("usenet:")
@@ -74,12 +74,8 @@ pub fn calculate(releases: &[Release]) -> Score {
     let mut identities = HashMap::new();
     for (index, release) in releases.iter().enumerate() {
         let usenet = release.source == Source::Usenet;
-        let source_key = (usenet, true, release.source_id.as_str());
-        let payload_keys = release
-            .payload_ids
-            .iter()
-            .map(|id| (usenet, false, id.as_str()));
-        for key in std::iter::once(source_key).chain(payload_keys) {
+        for id in &release.payload_ids {
+            let key = (usenet, id.as_str());
             if let Some(previous) = identities.insert(key, index) {
                 let previous_group = root(&mut groups, previous);
                 let current_group = root(&mut groups, index);
@@ -88,7 +84,7 @@ pub fn calculate(releases: &[Release]) -> Score {
         }
     }
 
-    let mut strongest = vec![None; releases.len()];
+    let mut candidates = Vec::new();
     for (index, release) in releases.iter().enumerate() {
         let contribution = release.source.evidence(release.seeders);
         if contribution <= 0.0
@@ -101,28 +97,32 @@ pub fn calculate(releases: &[Release]) -> Score {
         {
             continue;
         }
-        let slot: &mut Option<Evidence> = &mut strongest[root(&mut groups, index)];
-        if slot.as_ref().is_none_or(|current| {
-            contribution > current.contribution
-                || (contribution == current.contribution
-                    && (release.source.trusted(), &release.indexer)
-                        < (current.source.trusted(), &current.indexer))
-        }) {
-            *slot = Some(Evidence {
-                source: release.source,
-                indexer: release.indexer.clone(),
-                seeders: release.seeders,
-                contribution,
-            });
-        }
+        candidates.push((index, release, contribution));
     }
-
-    let mut evidence: Vec<_> = strongest.into_iter().flatten().collect();
-    evidence.sort_by(|a, b| {
-        b.contribution
-            .total_cmp(&a.contribution)
+    candidates.sort_by(|(_, a, a_weight), (_, b, b_weight)| {
+        b_weight
+            .total_cmp(a_weight)
+            .then_with(|| a.source.trusted().cmp(&b.source.trusted()))
             .then_with(|| a.indexer.cmp(&b.indexer))
     });
+    let mut sources = HashSet::new();
+    let mut payloads = HashSet::new();
+    let mut evidence = Vec::new();
+    for (index, release, contribution) in candidates {
+        let payload = root(&mut groups, index);
+        let source = (release.source == Source::Usenet, release.source_id.as_str());
+        if sources.contains(&source) || payloads.contains(&payload) {
+            continue;
+        }
+        sources.insert(source);
+        payloads.insert(payload);
+        evidence.push(Evidence {
+            source: release.source,
+            indexer: release.indexer.clone(),
+            seeders: release.seeders,
+            contribution,
+        });
+    }
     let trusted_count = evidence.iter().filter(|item| item.source.trusted()).count();
     let (trusted, other) = evidence.iter().fold((0.0, 0.0), |(trusted, other), item| {
         if item.source.trusted() {
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn mirrors_shared_swarms_and_nzb_postings_count_once() {
         let score = calculate(&[
-            release(Source::Private, "tracker", Some(1), "swarm-a"),
+            release(Source::Private, "another", Some(1), "swarm-a"),
             release(Source::Private, "tracker", Some(4), "swarm-b"),
             release(Source::Private, "another", Some(5), "swarm-b"),
             release(Source::Usenet, "a", None, "posting"),
@@ -218,5 +218,27 @@ mod tests {
         assert_eq!(score.score, 90);
         assert_eq!(score.evidence.len(), 2);
         assert_eq!(score.evidence[0].indexer, "another");
+    }
+
+    #[test]
+    fn shared_swarm_does_not_hide_an_independent_alternative() {
+        let score = calculate(&[
+            release(Source::Private, "a", Some(5), "shared"),
+            release(Source::Private, "b", Some(5), "shared"),
+            release(Source::Private, "b", Some(4), "alternative"),
+        ]);
+        assert_eq!(score.evidence.len(), 2);
+        assert_eq!(score.score, 88);
+    }
+
+    #[test]
+    fn known_independent_usenet_groups_use_distinct_postings() {
+        let score = calculate(&[
+            release(Source::Usenet, "usenet:first", None, "posting-a"),
+            release(Source::Usenet, "usenet:second", None, "posting-b"),
+            release(Source::Usenet, "usenet", None, "unverified posting"),
+        ]);
+        assert_eq!(score.evidence.len(), 2);
+        assert_eq!(score.score, 89);
     }
 }

@@ -206,6 +206,14 @@ impl SearchClient {
         )
         .await?;
         self.check_health(instance).await?;
+        if releases.iter().any(|release| {
+            release.rejections.iter().any(|reason| {
+                reason == "Unexpected error processing release"
+                    || reason.split_once("Specification:").is_some()
+            })
+        }) {
+            return Err(SearchError::new("Upstream could not evaluate all releases"));
+        }
         Ok(releases
             .into_iter()
             .filter_map(|release| release.suitable(&instance.id, search, &indexers, &self.metadata))
@@ -288,7 +296,7 @@ async fn get<T: DeserializeOwned>(
             }
         })?;
     let status = response.status();
-    if !status.is_success() {
+    if status != StatusCode::OK {
         let retry_at = response
             .headers()
             .get(RETRY_AFTER)
@@ -327,6 +335,7 @@ struct ArrRelease {
     protocol: Protocol,
     rejections: Vec<String>,
     approved: Option<bool>,
+    download_allowed: Option<bool>,
     seeders: Option<i64>,
     info_hash: Option<String>,
     magnet_url: Option<String>,
@@ -358,7 +367,8 @@ impl ArrRelease {
         indexers: &[ArrIndexer],
         metadata: &Metadata,
     ) -> Option<SearchRelease> {
-        if (self.approved == Some(false) && self.rejections.is_empty())
+        if self.download_allowed == Some(false)
+            || (self.approved == Some(false) && self.rejections.is_empty())
             || !self
                 .rejections
                 .iter()
@@ -425,19 +435,46 @@ impl ArrRelease {
     }
 
     fn swarm_hash(&self) -> Option<String> {
-        let valid = |hash: &str| {
-            (hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                .then(|| hash.to_ascii_lowercase())
-        };
-        self.info_hash.as_deref().and_then(valid).or_else(|| {
-            let magnet = Url::parse(self.magnet_url.as_deref()?).ok()?;
-            (magnet.scheme() == "magnet").then_some(())?;
-            magnet.query_pairs().find_map(|(name, value)| {
-                (name == "xt").then_some(())?;
-                valid(value.strip_prefix("urn:btih:")?)
+        self.info_hash
+            .as_deref()
+            .and_then(normalize_swarm_hash)
+            .or_else(|| {
+                let magnet = Url::parse(self.magnet_url.as_deref()?).ok()?;
+                (magnet.scheme() == "magnet").then_some(())?;
+                magnet.query_pairs().find_map(|(name, value)| {
+                    (name == "xt").then_some(())?;
+                    normalize_swarm_hash(
+                        value
+                            .strip_prefix("urn:btih:")
+                            .or_else(|| value.strip_prefix("urn:btmh:1220"))?,
+                    )
+                })
             })
-        })
     }
+}
+
+fn normalize_swarm_hash(hash: &str) -> Option<String> {
+    use std::fmt::Write;
+    if matches!(hash.len(), 40 | 64) && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Some(hash.to_ascii_lowercase());
+    }
+    if hash.len() != 32 {
+        return None;
+    }
+    let mut hex = String::with_capacity(40);
+    let (chunks, _) = hash.as_bytes().as_chunks::<8>();
+    for chunk in chunks {
+        let bits = chunk.iter().try_fold(0_u64, |bits, byte| {
+            let digit = match byte.to_ascii_uppercase() {
+                letter @ b'A'..=b'Z' => letter - b'A',
+                digit @ b'2'..=b'7' => digit - b'2' + 26,
+                _ => return None,
+            };
+            Some((bits << 5) | u64::from(digit))
+        })?;
+        write!(&mut hex, "{bits:010x}").ok()?;
+    }
+    Some(hex)
 }
 
 fn existing_file_rejection(reason: &str) -> bool {

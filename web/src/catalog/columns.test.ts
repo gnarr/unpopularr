@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { useTable, type SortingState } from '@tanstack/react-table'
 import type { MovieItem } from '../api/types'
+import { rowId } from '../lib/content'
 import { buildColumns, catalogTableFeatures } from './columns'
 
 type Scores = Pick<MovieItem, 'popularityScore' | 'reclaimScore'>
@@ -79,5 +80,34 @@ describe('reclaim column', () => {
   it('only exists when playback data is available', () => {
     expect(columnIds(true)).toContain('reclaim')
     expect(columnIds(false)).not.toContain('reclaim')
+  })
+})
+
+describe('refetch column', () => {
+  const items = [movie(1, {}), movie(2, {}), movie(3, {})]
+  const refetch = {
+    'movie:1': { score: 0, scoredAt: null, covered: 1, total: 1, failures: 0 },
+    'movie:3': { score: 69, scoredAt: null, covered: 1, total: 1, failures: 0 },
+  }
+
+  it('comes after Reclaim and is available without playback', () => {
+    expect(buildColumns(true, refetch).map((column) => column.id).slice(-2)).toEqual(['reclaim', 'refetch'])
+    expect(buildColumns(false, refetch).at(-1)?.id).toBe('refetch')
+    expect(columnIds(true)).not.toContain('refetch')
+  })
+
+  it('sorts zero as a score and puts unrated items last in both directions', () => {
+    function Rows({ desc }: { desc: boolean }) {
+      const table = useTable({
+        features: catalogTableFeatures,
+        data: items,
+        columns: buildColumns(false, refetch),
+        state: { sorting: [{ id: 'refetch', desc }] },
+      })
+      return table.getRowModel().rows.map((row) => rowId(row.original)).join(',')
+    }
+
+    expect(renderToStaticMarkup(createElement(Rows, { desc: false }))).toBe('movie:1,movie:3,movie:2')
+    expect(renderToStaticMarkup(createElement(Rows, { desc: true }))).toBe('movie:3,movie:1,movie:2')
   })
 })
