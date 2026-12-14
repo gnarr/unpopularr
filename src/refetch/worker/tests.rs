@@ -1,0 +1,235 @@
+use serde_json::json;
+use sqlx::SqlitePool;
+use url::Url;
+use wiremock::{
+    Mock, MockServer, ResponseTemplate,
+    matchers::{method, path, query_param},
+};
+
+use super::*;
+use crate::{
+    catalog::adapters::sqlite::SqliteCatalogRepository, database::test_pool,
+    instances::InstanceKind,
+};
+
+fn config() -> RefetchConfig {
+    RefetchConfig {
+        search_interval: Duration::from_secs(300),
+        retry_interval: Duration::from_secs(3600),
+        metadata_interval: Duration::from_secs(21600),
+        prowlarr: Vec::new(),
+        usenet_groups: Default::default(),
+    }
+}
+
+async fn seeded(kind: &str) -> SqlitePool {
+    let pool = test_pool().await;
+    sqlx::query("INSERT INTO instances(id,name,kind,config_order,last_successful_sync_at) VALUES ('arr','Arr',?1,0,'2026-01-01T00:00:00Z')")
+        .bind(kind).execute(&pool).await.expect("seed instance");
+    pool
+}
+
+async fn clear_cooldown(pool: &SqlitePool) {
+    sqlx::query("UPDATE refetch_scheduler SET next_search_at = 0")
+        .execute(pool)
+        .await
+        .expect("advance scheduler clock");
+}
+
+#[tokio::test]
+async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
+    let pool = seeded("radarr").await;
+    sqlx::query("INSERT INTO movie_snapshots(instance_id,tmdb_id,title,year,size_on_disk_bytes,file_count) VALUES ('arr',1,'One',2020,10,1),('arr',2,'Two',2020,10,1),('arr',3,'Three',2020,10,1),('arr',4,'Unowned',2020,0,0)")
+        .execute(&pool).await.expect("seed movies");
+    let repository = RefetchRepository::new(pool.clone(), &config(), &[]);
+    let targets = repository.targets(None).await.expect("targets");
+    assert_eq!(targets.len(), 3);
+    let priorities = BTreeMap::from([("movie:2".into(), Some(80)), ("movie:1".into(), Some(80))]);
+    let first = repository
+        .choose(&targets, &priorities, 10)
+        .await
+        .expect("select");
+    assert_eq!(first.as_deref(), Some("movie:1"));
+
+    for (number, timestamp) in [(1, 200), (2, 100), (3, 300)] {
+        let target = &targets[&format!("movie:{number}")];
+        let job = Job::new(target, repository.coverage(target));
+        let state = repository.scheduler().await.expect("scheduler");
+        let generation = repository
+            .reserve(&state, &job, 10, 1000)
+            .await
+            .expect("lease")
+            .expect("available");
+        assert!(
+            repository
+                .reserve(&state, &job, 10, 1000)
+                .await
+                .expect("conflict")
+                .is_none()
+        );
+        repository
+            .save_step(
+                generation,
+                &job,
+                0,
+                Some(&[Sample {
+                    episode: None,
+                    instance_id: "arr".into(),
+                    scored_at: DateTime::from_timestamp_millis(timestamp).expect("time"),
+                    result: calculate(&[]),
+                }]),
+            )
+            .await
+            .expect("save");
+    }
+    assert_eq!(
+        repository
+            .choose(&targets, &priorities, 10)
+            .await
+            .expect("oldest")
+            .as_deref(),
+        Some("movie:2")
+    );
+    let target = &targets["movie:2"];
+    let job = Job::new(target, repository.coverage(target));
+    let before =
+        serde_json::to_value(repository.details("movie:2").await.expect("details")).expect("json");
+    let state = repository.scheduler().await.expect("scheduler");
+    let generation = repository
+        .reserve(&state, &job, 10, 1000)
+        .await
+        .expect("lease")
+        .expect("available");
+    repository
+        .fail(generation, &job, 15, 11, 3600, "Upstream failed")
+        .await
+        .expect("record failure");
+    let after =
+        serde_json::to_value(repository.details("movie:2").await.expect("details")).expect("json");
+    assert_eq!(after["summary"]["score"], 0);
+    assert_eq!(after["summary"]["scoredAt"], before["summary"]["scoredAt"]);
+    assert_eq!(
+        after["children"]["2"]["failure"]["message"],
+        "Upstream failed"
+    );
+    assert_eq!(
+        repository
+            .choose(&targets, &priorities, 10)
+            .await
+            .expect("skip backoff")
+            .as_deref(),
+        Some("movie:1")
+    );
+    sqlx::query("UPDATE movie_snapshots SET file_count = 2 WHERE tmdb_id = 2")
+        .execute(&pool)
+        .await
+        .expect("coverage change");
+    let changed = serde_json::to_value(
+        repository
+            .details("movie:2")
+            .await
+            .expect("changed details"),
+    )
+    .expect("json");
+    assert!(changed["summary"]["score"].is_null());
+    assert!(changed["children"]["2"]["failure"].is_null());
+}
+
+#[tokio::test]
+async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown() {
+    let server = MockServer::start().await;
+    for endpoint in ["indexer", "health"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{endpoint}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/api/v3/series"))
+        .and(query_param("tvdbId", "10"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{"id":123,"tvdbId":10}])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/episode"))
+        .and(query_param("seriesId", "123"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id":41,"seriesId":123,"seasonNumber":1,"episodeNumber":1},
+            {"id":42,"seriesId":123,"seasonNumber":1,"episodeNumber":2},
+            {"id":43,"seriesId":123,"seasonNumber":1,"episodeNumber":3}
+        ])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/api/v3/release")).and(query_param("seriesId", "123")).and(query_param("seasonNumber", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"title":"Show S01E01", "indexer":"NZBs", "indexerId":8, "protocol":"usenet", "rejections":[],
+             "mappedSeriesId":123,"mappedEpisodeInfo":[{"id":41,"seasonNumber":1,"episodeNumber":1}]}
+        ]))).expect(1).mount(&server).await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/release"))
+        .and(query_param("episodeId", "42"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let pool = seeded("sonarr").await;
+    sqlx::raw_sql(
+        "INSERT INTO series_snapshots(instance_id,tvdb_id,title,year,size_on_disk_bytes,file_count) VALUES ('arr',10,'Show',2020,10,2);
+         INSERT INTO series_season_snapshots VALUES ('arr',10,1,2);
+         INSERT INTO series_episode_snapshots(instance_id,tvdb_id,season_number,episode_number,title,has_file,size_on_disk_bytes)
+             VALUES ('arr',10,1,1,'One',1,5),('arr',10,1,2,'Two',1,5),('arr',10,1,3,'Three',0,0);"
+    ).execute(&pool).await.expect("seed series");
+    let instances = Arc::new(vec![Instance {
+        id: "arr".into(),
+        kind: InstanceKind::Sonarr,
+        name: "Arr".into(),
+        config_order: 0,
+        base_url: Url::parse(&format!("{}/", server.uri())).expect("mock URL"),
+        api_key: "secret".into(),
+        external_url: None,
+    }]);
+    let repository = RefetchRepository::new(pool.clone(), &config(), &instances);
+    let make_worker = || {
+        RefetchWorker::new(
+            repository.clone(),
+            CatalogService::new(Arc::new(SqliteCatalogRepository::new(pool.clone()))),
+            Arc::clone(&instances),
+            &config(),
+        )
+        .expect("worker")
+    };
+
+    make_worker().tick().await.expect("season search");
+    let pending = serde_json::to_value(repository.details("series:10").await.expect("details"))
+        .expect("json");
+    assert!(pending["summary"]["score"].is_null());
+    let restarted = make_worker();
+    restarted.tick().await.expect("cooldown");
+    let job = repository
+        .scheduler()
+        .await
+        .expect("scheduler")
+        .job()
+        .expect("work")
+        .expect("pending job");
+    assert_eq!(job.completed_searches, 1);
+    assert_eq!(job.fallback.len(), 1);
+
+    clear_cooldown(&pool).await;
+    restarted.tick().await.expect("fallback");
+    let complete = serde_json::to_value(repository.details("series:10").await.expect("details"))
+        .expect("json");
+    assert_eq!(complete["summary"]["score"], 0);
+    assert_eq!(complete["children"]["1"]["summary"]["total"], 2);
+    assert_eq!(complete["children"]["1"]["summary"]["covered"], 2);
+    assert_eq!(complete["children"]["1"]["samples"][0]["score"], 67);
+    assert_eq!(complete["children"]["1"]["samples"][1]["score"], 0);
+    assert_eq!(
+        complete["summary"]["scoredAt"],
+        complete["children"]["1"]["samples"][0]["scoredAt"]
+    );
+}

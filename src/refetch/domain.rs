@@ -61,6 +61,15 @@ pub struct Score {
 /// Score the releases that could replace one owned item. Count only the
 /// strongest release in groups connected by a source or a shared payload.
 pub fn calculate(releases: &[Release]) -> Score {
+    let has_grouped_usenet = releases.iter().any(|release| {
+        release.source == Source::Usenet && release.source_id.starts_with("usenet:")
+    });
+    let has_verified_tracker = releases.iter().any(|release| {
+        matches!(
+            release.source,
+            Source::Public | Source::SemiPrivate | Source::Private
+        ) && release.source.evidence(release.seeders) > 0.0
+    });
     let mut groups: Vec<_> = (0..releases.len()).collect();
     let mut identities = HashMap::new();
     for (index, release) in releases.iter().enumerate() {
@@ -82,7 +91,14 @@ pub fn calculate(releases: &[Release]) -> Score {
     let mut strongest = vec![None; releases.len()];
     for (index, release) in releases.iter().enumerate() {
         let contribution = release.source.evidence(release.seeders);
-        if contribution <= 0.0 {
+        if contribution <= 0.0
+            || (has_grouped_usenet
+                && release.source == Source::Usenet
+                && release.source_id == "usenet")
+            || (has_verified_tracker
+                && release.source == Source::Unknown
+                && release.source_id == "unverified-torrent")
+        {
             continue;
         }
         let slot: &mut Option<Evidence> = &mut strongest[root(&mut groups, index)];

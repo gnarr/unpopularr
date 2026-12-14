@@ -17,6 +17,7 @@ use unpopularr::{
         PlaybackProvider, PlaybackRepository, PlaybackService, PlaybackSyncTrigger,
         adapters::{sqlite::SqlitePlaybackRepository, tautulli::TautulliClient},
     },
+    refetch::{RefetchRepository, RefetchWorker},
 };
 
 #[tokio::main]
@@ -46,7 +47,7 @@ async fn main() -> Result<()> {
         .context("failed to recover interrupted playback syncs")?;
 
     let catalog_repository: Arc<dyn CatalogRepository> =
-        Arc::new(SqliteCatalogRepository::new(pool));
+        Arc::new(SqliteCatalogRepository::new(pool.clone()));
     let collection_repository: Arc<dyn CollectionRepository> = collection_repository;
     let instances = Arc::new(config.instances);
     let sync_service = SyncService::new(
@@ -58,6 +59,21 @@ async fn main() -> Result<()> {
             .map(|probe| Arc::new(FileProbe::new(probe))),
     );
     let catalog_service = CatalogService::new(catalog_repository);
+    let refetch = config
+        .refetch
+        .as_ref()
+        .map(|config| {
+            let repository = RefetchRepository::new(pool, config, &instances);
+            let worker = RefetchWorker::new(
+                repository.clone(),
+                catalog_service.clone(),
+                Arc::clone(&instances),
+                config,
+            )?;
+            tokio::spawn(worker.run());
+            Ok::<_, anyhow::Error>(repository)
+        })
+        .transpose()?;
     let playback_runtime = config
         .playback
         .map(|playback| -> Result<_> {
@@ -86,6 +102,7 @@ async fn main() -> Result<()> {
         catalog: catalog_service,
         sync: sync_service,
         playback: playback_runtime.map(|(service, _, _)| service),
+        refetch,
         instances: Arc::clone(&instances),
     });
     let listener = TcpListener::bind(config.server.bind)
