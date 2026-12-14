@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.16.0](https://github.com/gnarr/unpopularr/compare/86bfa1925fc3be0cafc3bdeefac7f85c0b5a94e9..0.16.0) - 2026-12-14
+#### Features
+- (**refetch**) queue score calculations from detail pages (#66) - ([86bfa19](https://github.com/gnarr/unpopularr/commit/86bfa1925fc3be0cafc3bdeefac7f85c0b5a94e9)) - Gunnar Cortes
+
+- - -
+
 ## [0.15.1](https://github.com/gnarr/unpopularr/compare/500bcb491af2c7c9430cc33393a0149503655164..0.15.1) - 2026-12-14
 #### Bug Fixes
 - (**refetch**) allow searches during indexer outages (#65) - ([500bcb4](https://github.com/gnarr/unpopularr/commit/500bcb491af2c7c9430cc33393a0149503655164)) - Gunnar Cortes
