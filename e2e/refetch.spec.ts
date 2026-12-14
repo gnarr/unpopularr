@@ -14,6 +14,7 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
   await page.route('**/api/v1/refetch/movie/550', (route) =>
     route.fulfill({ json: {
       summary,
+      queued: 0,
       children: {
         '550': {
           summary,
@@ -59,4 +60,36 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
   await page.goto('/activity')
   await expect(page.getByRole('heading', { name: 'Refetch scheduler' })).toBeVisible()
   await expect(page.getByText('1 rated · 2 unrated · 1 failed')).toBeVisible()
+})
+
+test('queues a Refetch calculation from a detail page and updates the button when it finishes', async ({ page }) => {
+  let queued = 0
+  let score: number | null = null
+  let requests = 0
+  await page.clock.install()
+  await page.route('**/api/v1/refetch/movie/550', (route) => {
+    if (route.request().method() === 'POST') {
+      requests += 1
+      queued = 1
+      return route.fulfill({ status: 202, json: { queued } })
+    }
+    const summary = {
+      score, scoredAt: score === null ? null : '2026-03-01T04:05:06Z',
+      covered: score === null ? 0 : 1, total: 1, failures: 0,
+    }
+    return route.fulfill({ json: {
+      summary, queued, children: { '550': { summary, samples: [], failure: null } },
+    } })
+  })
+
+  await page.goto('/movies/550')
+  await page.getByRole('button', { name: 'Calculate Refetch score', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Refetch score queued' })).toBeDisabled()
+  expect(requests).toBe(1)
+
+  queued = 0
+  score = 0
+  await page.clock.fastForward(5_000)
+  await expect(page.getByRole('button', { name: 'Recalculate Refetch score', exact: true })).toBeEnabled()
+  await expect(page.locator('summary').filter({ hasText: 'Refetch 0' })).toBeVisible()
 })

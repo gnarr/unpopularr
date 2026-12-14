@@ -9,7 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
-import { RefetchScore } from '../components/RefetchScore'
+import { RefetchControls } from '../components/RefetchScore'
 import { EpisodeLegend } from './EpisodeLegend'
 import { EpisodePlaybackStrip } from './EpisodePlaybackStrip'
 import { buildEpisodeStrip } from './episodeStrip'
@@ -74,7 +74,7 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
-      {refetch && refetch.summary.total > 0 && <RefetchScore summary={refetch.summary} />}
+      <RefetchControls kind="series" id={data.tvdbId} details={refetch} />
 
       {playback !== null && watchStrip.hasWatchData && (
         <section className="rounded-lg border border-slate-800 bg-slate-900/40">

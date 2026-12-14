@@ -1,5 +1,8 @@
-import type { RefetchChild, RefetchSummary } from '../api/refetch'
+import type { ReactNode } from 'react'
+import { useQueueRefetch, type RefetchChild, type RefetchDetails, type RefetchSummary } from '../api/refetch'
+import type { ContentType } from '../api/types'
 import { absoluteTime, relativeTime } from '../lib/format'
+import { Button } from './Button'
 
 export const REFETCH_HINT = 'Estimated ability to reacquire a suitable copy, from 0 to 100.'
 
@@ -23,6 +26,34 @@ export function RefetchScore({ summary }: { summary: RefetchSummary }) {
         <span className="text-amber-300"> · {summary.failures === 1 ? 'Search failed' : `${summary.failures} failed`}</span>
       )}
     </span>
+  )
+}
+
+export function RefetchControls({ kind, id, details, children }: {
+  kind: ContentType
+  id: number | string
+  details?: RefetchDetails | null
+  children?: ReactNode
+}) {
+  const queue = useQueueRefetch(kind, id)
+  if (!details || details.summary.total === 0) return null
+
+  const queued = details.queued > 0
+  const action = details.summary.score === null ? 'Calculate Refetch score' : 'Recalculate Refetch score'
+  return (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+      <div className="py-1.5">{children ?? <RefetchScore summary={details.summary} />}</div>
+      <div>
+        <Button type="button" disabled={queued || queue.isPending} onClick={() => queue.mutate()}>
+          <span aria-live="polite">
+            {queue.isPending ? 'Queueing…' : queued ? 'Refetch score queued' : action}
+          </span>
+        </Button>
+        {queue.isError && !queued && (
+          <p role="alert" className="mt-1 text-sm text-amber-300">Couldn’t queue the Refetch score.</p>
+        )}
+      </div>
+    </div>
   )
 }
 

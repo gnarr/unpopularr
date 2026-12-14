@@ -93,6 +93,7 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
     );
     let target = &targets["movie:2"];
     let job = Job::new(target, repository.coverage(target));
+    assert_eq!(repository.enqueue("movie:2").await.expect("queue"), 1);
     let before =
         serde_json::to_value(repository.details("movie:2").await.expect("details")).expect("json");
     let state = repository.scheduler().await.expect("scheduler");
@@ -107,6 +108,7 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
         .expect("record failure");
     let after =
         serde_json::to_value(repository.details("movie:2").await.expect("details")).expect("json");
+    assert_eq!(after["queued"], 0);
     assert_eq!(after["summary"]["score"], 0);
     assert_eq!(after["summary"]["scoredAt"], before["summary"]["scoredAt"]);
     assert_eq!(
@@ -120,6 +122,27 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
             .expect("skip backoff")
             .as_deref(),
         Some("movie:1")
+    );
+    assert_eq!(repository.enqueue("movie:4").await.expect("unowned"), 0);
+    assert_eq!(repository.enqueue("movie:3").await.expect("queue"), 1);
+    assert_eq!(
+        repository.enqueue("movie:3").await.expect("repeat queue"),
+        1
+    );
+    assert_eq!(
+        repository
+            .enqueue("movie:2")
+            .await
+            .expect("queue in backoff"),
+        1
+    );
+    assert_eq!(
+        repository
+            .choose(&targets, &priorities, 10)
+            .await
+            .expect("choose queued target")
+            .as_deref(),
+        Some("movie:3")
     );
     sqlx::query("UPDATE movie_snapshots SET file_count = 2 WHERE tmdb_id = 2")
         .execute(&pool)
@@ -277,10 +300,15 @@ async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown
         .expect("worker")
     };
 
+    assert_eq!(
+        repository.enqueue("series:10").await.expect("queue series"),
+        1
+    );
     make_worker().tick().await.expect("season search");
     let pending = serde_json::to_value(repository.details("series:10").await.expect("details"))
         .expect("json");
     assert!(pending["summary"]["score"].is_null());
+    assert_eq!(pending["queued"], 1);
     let restarted = make_worker();
     restarted.tick().await.expect("cooldown");
     let job = repository
@@ -305,6 +333,7 @@ async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown
     let complete = serde_json::to_value(repository.details("series:10").await.expect("details"))
         .expect("json");
     assert_eq!(complete["summary"]["score"], 0);
+    assert_eq!(complete["queued"], 0);
     assert_eq!(complete["children"]["1"]["summary"]["total"], 2);
     assert_eq!(complete["children"]["1"]["summary"]["covered"], 2);
     assert_eq!(complete["children"]["1"]["samples"][0]["score"], 67);
@@ -327,6 +356,13 @@ async fn artist_summary_requires_all_owned_albums_and_uses_oldest_timestamp() {
     let repository = RefetchRepository::new(pool.clone(), &config(), &[]);
     let targets = repository.targets(None).await.expect("targets");
     assert_eq!(targets.len(), 2);
+    assert_eq!(
+        repository
+            .enqueue("artist:artist")
+            .await
+            .expect("queue albums"),
+        2
+    );
     for (album, value, time) in [("a", 93, 1000), ("b", 50, 2000)] {
         let target = &targets[&format!("artist:artist:{album}")];
         let job = Job::new(target, repository.coverage(target));

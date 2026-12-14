@@ -9,7 +9,7 @@ import { EmptyState } from '../components/EmptyState'
 import { InstanceTable } from '../components/InstanceTable'
 import { DetailSkeleton } from '../components/Skeletons'
 import { UserPlaybackTable } from '../components/UserPlaybackTable'
-import { RefetchEvidence } from '../components/RefetchScore'
+import { RefetchControls, RefetchEvidence } from '../components/RefetchScore'
 import { MoviePlaybackChart } from './MoviePlaybackChart'
 
 export function MovieDetailView() {
@@ -69,7 +69,9 @@ function MovieDetail({ data }: { data: MovieDetails }) {
         popularityScore={data.popularityScore}
         reclaimScore={data.reclaimScore}
       />
-      {child && <RefetchEvidence child={child} />}
+      <RefetchControls kind="movie" id={data.tmdbId} details={refetch}>
+        {child && <RefetchEvidence child={child} />}
+      </RefetchControls>
 
       {data.playback !== null && data.dailyPlayback.length > 0 && (
         <section className="rounded-lg border border-slate-800 bg-slate-900/40">
