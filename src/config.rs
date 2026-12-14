@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     env, fs,
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -60,6 +60,7 @@ pub struct RefetchConfig {
     pub retry_interval: Duration,
     pub metadata_interval: Duration,
     pub prowlarr: Vec<ProwlarrConfig>,
+    pub usenet_groups: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -115,6 +116,7 @@ struct RawRefetchConfig {
     retry_interval_seconds: u64,
     metadata_interval_seconds: u64,
     prowlarr: Vec<RawProwlarrConfig>,
+    usenet_groups: BTreeMap<String, String>,
 }
 
 impl Default for RawRefetchConfig {
@@ -124,6 +126,7 @@ impl Default for RawRefetchConfig {
             retry_interval_seconds: 3_600,
             metadata_interval_seconds: 21_600,
             prowlarr: Vec::new(),
+            usenet_groups: BTreeMap::new(),
         }
     }
 }
@@ -305,7 +308,10 @@ impl RawConfig {
             .map(|raw| validate_playback(raw, get_env))
             .transpose()?;
         let media_probe = self.media_probe.map(validate_media_probe).transpose()?;
-        let refetch = self.refetch.map(|raw| raw.validate(get_env)).transpose()?;
+        let refetch = self
+            .refetch
+            .map(|raw| raw.validate(get_env, &instances))
+            .transpose()?;
 
         Ok(AppConfig {
             server: ServerConfig { bind },
@@ -328,6 +334,7 @@ impl RawRefetchConfig {
     fn validate(
         self,
         get_env: &impl Fn(&str) -> Result<String, env::VarError>,
+        instances: &[Instance],
     ) -> Result<RefetchConfig> {
         let interval = |name, seconds| {
             if !(1..=31_536_000).contains(&seconds) {
@@ -366,6 +373,19 @@ impl RawRefetchConfig {
                 api_key,
             });
         }
+        for (key, group) in &self.usenet_groups {
+            let Some((instance_id, indexer_id)) = key.split_once('/') else {
+                bail!("refetch.usenet_groups keys must be instance_id/indexer_id");
+            };
+            if !instances.iter().any(|instance| instance.id == instance_id)
+                || !indexer_id
+                    .parse::<i64>()
+                    .is_ok_and(|id| id > 0 && id.to_string() == indexer_id)
+            {
+                bail!("invalid refetch.usenet_groups indexer key: {key}");
+            }
+            validate_identifier("Usenet group", group)?;
+        }
         Ok(RefetchConfig {
             search_interval: interval("search_interval_seconds", self.search_interval_seconds)?,
             retry_interval: interval("retry_interval_seconds", self.retry_interval_seconds)?,
@@ -374,6 +394,7 @@ impl RawRefetchConfig {
                 self.metadata_interval_seconds,
             )?,
             prowlarr,
+            usenet_groups: self.usenet_groups,
         })
     }
 }

@@ -16,6 +16,7 @@ use crate::{
     collection::{StartSync, SyncService, SyncTrigger},
     instances::{Instance, InstanceKind},
     playback::{PlaybackService, PlaybackSyncTrigger, StartPlaybackSync},
+    refetch::RefetchRepository,
     web_assets::spa_fallback,
 };
 
@@ -24,6 +25,7 @@ pub struct AppState {
     pub catalog: CatalogService,
     pub sync: SyncService,
     pub playback: Option<PlaybackService>,
+    pub refetch: Option<RefetchRepository>,
     /// Configured instances, used to serve browser-facing deep-link URLs.
     pub instances: Arc<Vec<Instance>>,
 }
@@ -36,6 +38,9 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/series/{tvdb_id}", get(series_details))
         .route("/v1/movies/{tmdb_id}", get(movie_details))
         .route("/v1/artists/{musicbrainz_id}", get(artist_details))
+        .route("/v1/refetch", get(refetch_overview))
+        .route("/v1/refetch/activity", get(refetch_activity))
+        .route("/v1/refetch/{kind}/{id}", get(refetch_details))
         .route("/v1/sync", get(sync_status).post(start_sync));
     let api = if playback_enabled {
         api.route(
@@ -67,6 +72,45 @@ async fn api_not_found() -> Response {
 async fn all_content(State(state): State<Arc<AppState>>) -> Response {
     match state.catalog.all_content().await {
         Ok(content) => Json(content).into_response(),
+        Err(error) => internal_error(error),
+    }
+}
+
+async fn refetch_overview(State(state): State<Arc<AppState>>) -> Response {
+    let Some(refetch) = &state.refetch else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    match refetch.overview().await {
+        Ok(overview) => Json(overview).into_response(),
+        Err(error) => internal_error(error),
+    }
+}
+
+async fn refetch_activity(State(state): State<Arc<AppState>>) -> Response {
+    let Some(refetch) = &state.refetch else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    match refetch.activity().await {
+        Ok(activity) => Json(activity).into_response(),
+        Err(error) => internal_error(error),
+    }
+}
+
+async fn refetch_details(
+    State(state): State<Arc<AppState>>,
+    Path((kind, id)): Path<(String, String)>,
+) -> Response {
+    let Some(refetch) = &state.refetch else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    if !matches!(kind.as_str(), "movie" | "series" | "artist") {
+        return api_not_found().await;
+    }
+    match refetch
+        .details(&format!("{kind}:{}", id.to_ascii_lowercase()))
+        .await
+    {
+        Ok(details) => Json(details).into_response(),
         Err(error) => internal_error(error),
     }
 }
@@ -266,6 +310,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let application = router(AppState {
+            refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
                 collection_port,
@@ -410,6 +455,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let disabled = router(AppState {
+            refetch: None,
             catalog: CatalogService::new(Arc::clone(&catalog_port)),
             sync: SyncService::new(
                 Arc::clone(&collection_port),
@@ -461,6 +507,7 @@ mod tests {
             .expect("reconcile playback");
         let playback_port: Arc<dyn PlaybackRepository> = playback_repository;
         let enabled = router(AppState {
+            refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
                 collection_port,
@@ -551,6 +598,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let app = router(AppState {
+            refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
                 collection_port,
@@ -650,6 +698,7 @@ mod tests {
             },
         ]);
         let app = router(AppState {
+            refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
                 collection_port,

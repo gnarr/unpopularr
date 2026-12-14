@@ -90,6 +90,7 @@ pub(super) struct Metadata {
     feeds: Vec<Feed>,
     interval: Duration,
     retry: Duration,
+    usenet_groups: BTreeMap<String, String>,
 }
 
 struct Feed {
@@ -117,6 +118,7 @@ impl Metadata {
             feeds,
             interval: config.metadata_interval,
             retry: config.retry_interval,
+            usenet_groups: config.usenet_groups.clone(),
         }
     }
 
@@ -163,12 +165,19 @@ impl Metadata {
 
     pub(super) fn classify(
         &self,
+        instance_id: &str,
         indexers: &[ArrIndexer],
         id: i64,
         protocol: Protocol,
     ) -> Option<(Source, String)> {
         match protocol {
-            Protocol::Usenet => return Some((Source::Usenet, "usenet".into())),
+            Protocol::Usenet => {
+                let group = self.usenet_groups.get(&format!("{instance_id}/{id}"));
+                return Some((
+                    Source::Usenet,
+                    group.map_or_else(|| "usenet".into(), |group| format!("usenet:{group}")),
+                ));
+            }
             Protocol::Unknown => return None,
             Protocol::Torrent => {}
         }

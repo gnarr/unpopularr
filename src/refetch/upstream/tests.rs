@@ -16,6 +16,7 @@ fn config() -> RefetchConfig {
         retry_interval: Duration::from_secs(3600),
         metadata_interval: Duration::from_secs(21600),
         prowlarr: Vec::new(),
+        usenet_groups: Default::default(),
     }
 }
 

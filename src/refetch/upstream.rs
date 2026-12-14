@@ -37,13 +37,22 @@ pub struct SearchRelease {
 pub struct SearchError {
     pub message: String,
     pub retry_at: Option<DateTime<Utc>>,
+    pub(super) global_backoff: bool,
 }
 
 impl SearchError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(super) fn timed_out() -> Self {
+        Self {
+            global_backoff: true,
+            ..Self::new("Upstream request timed out")
+        }
+    }
+
+    pub(super) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             retry_at: None,
+            global_backoff: false,
         }
     }
 }
@@ -199,7 +208,7 @@ impl SearchClient {
         self.check_health(instance).await?;
         Ok(releases
             .into_iter()
-            .filter_map(|release| release.suitable(search, &indexers, &self.metadata))
+            .filter_map(|release| release.suitable(&instance.id, search, &indexers, &self.metadata))
             .collect())
     }
 
@@ -272,11 +281,11 @@ async fn get<T: DeserializeOwned>(
         .send()
         .await
         .map_err(|error| {
-            SearchError::new(if error.is_timeout() {
-                "Upstream request timed out"
+            if error.is_timeout() {
+                SearchError::timed_out()
             } else {
-                "Upstream request failed"
-            })
+                SearchError::new("Upstream request failed")
+            }
         })?;
     let status = response.status();
     if !status.is_success() {
@@ -291,6 +300,7 @@ async fn get<T: DeserializeOwned>(
                 || status == StatusCode::SERVICE_UNAVAILABLE)
                 .then_some(retry_at)
                 .flatten(),
+            global_backoff: status == StatusCode::TOO_MANY_REQUESTS,
         });
     }
     response
@@ -343,6 +353,7 @@ struct EpisodeMatch {
 impl ArrRelease {
     fn suitable(
         self,
+        instance_id: &str,
         search: Search,
         indexers: &[ArrIndexer],
         metadata: &Metadata,
@@ -378,7 +389,8 @@ impl ArrRelease {
             Search::Episode(id) if mapped.iter().any(|item| item.id == id) => (Vec::new(), false),
             _ => return None,
         };
-        let (source, source_id) = metadata.classify(indexers, self.indexer_id, self.protocol)?;
+        let (source, source_id) =
+            metadata.classify(instance_id, indexers, self.indexer_id, self.protocol)?;
         let mut payload_ids = Vec::new();
         let title: String = self
             .title
