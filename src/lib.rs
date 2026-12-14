@@ -5,4 +5,5 @@ pub mod database;
 pub mod http;
 pub mod instances;
 pub mod playback;
+pub mod refetch;
 pub(crate) mod web_assets;
