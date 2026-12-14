@@ -204,3 +204,34 @@ async fn lidarr_reads_album_releases_and_accepts_protocol_class_names() {
         .expect("search");
     assert_eq!(calculate(&[releases[0].release.clone()]).score, 67);
 }
+
+#[tokio::test]
+async fn interactive_indexer_outage_rejects_an_empty_result() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/proxy/api/v3/indexer"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET")).and(path("/proxy/api/v3/health"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"source":"IndexerSearchCheck","wikiUrl":"https://wiki.servarr.com/sonarr/system#no-indexers-available-with-interactive-search-enabled"}
+        ]))).mount(&server).await;
+    Mock::given(path("/proxy/api/v3/release"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let client = SearchClient::new(&config()).expect("client");
+    let error = client
+        .search(
+            &instance(&server, InstanceKind::Sonarr),
+            Search::Episode(42),
+        )
+        .await
+        .expect_err("interactive outage");
+    assert_eq!(
+        error.message,
+        "Upstream reports unavailable interactive indexers"
+    );
+}

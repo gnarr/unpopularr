@@ -416,6 +416,21 @@ failures preserve the last successful snapshot. A run is `partial` when some
 relevant history cannot be matched through TMDB, TVDB, or MusicBrainz IDs, and
 `failed` when relevant history exists but none of it can be matched.
 
+### Read Refetch results
+
+- `GET /api/v1/refetch` returns score summaries keyed by catalog ID, such as
+  `movie:550`. Each summary includes the score, UTC timestamp, coverage, and
+  number of targets with a recorded failure.
+- `GET /api/v1/refetch/{kind}/{id}` returns the summary and the owned children
+  with their source evidence and last failure. Use `movie`, `series`, or
+  `artist` and the corresponding TMDB, TVDB, or MusicBrainz ID.
+- `GET /api/v1/refetch/activity` returns queue counts, current progress,
+  the oldest score, and the next eligible search time.
+
+These endpoints return `204 No Content` when Refetch is disabled. A JSON
+score of `null` means coverage is incomplete. A JSON score of `0` means a
+completed calculation produced no positive evidence.
+
 ## Development
 
 All shell commands on this machine must be run through RTK:

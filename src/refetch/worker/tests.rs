@@ -241,3 +241,60 @@ async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown
         complete["children"]["1"]["samples"][0]["scoredAt"]
     );
 }
+
+#[tokio::test]
+async fn artist_summary_requires_all_owned_albums_and_uses_oldest_timestamp() {
+    let pool = seeded("lidarr").await;
+    sqlx::raw_sql(
+        "INSERT INTO artist_snapshots(instance_id,musicbrainz_id,name,size_on_disk_bytes,file_count)
+             VALUES ('arr','artist','Artist',100,2),('arr','unowned','Unowned Artist',0,0);
+         INSERT INTO artist_album_snapshots(instance_id,artist_musicbrainz_id,album_musicbrainz_id,file_count)
+             VALUES ('arr','artist','a',1),('arr','artist','b',1);"
+    ).execute(&pool).await.expect("seed albums");
+    let repository = RefetchRepository::new(pool.clone(), &config(), &[]);
+    let targets = repository.targets(None).await.expect("targets");
+    assert_eq!(targets.len(), 2);
+    for (album, value, time) in [("a", 93, 1000), ("b", 50, 2000)] {
+        let target = &targets[&format!("artist:artist:{album}")];
+        let job = Job::new(target, repository.coverage(target));
+        let state = repository.scheduler().await.expect("scheduler");
+        let generation = repository
+            .reserve(&state, &job, 10, 1000)
+            .await
+            .expect("lease")
+            .expect("available");
+        repository
+            .save_step(
+                generation,
+                &job,
+                0,
+                Some(&[Sample {
+                    episode: None,
+                    instance_id: "arr".into(),
+                    scored_at: DateTime::from_timestamp_millis(time).expect("time"),
+                    result: super::super::Score {
+                        score: value,
+                        evidence: Vec::new(),
+                    },
+                }]),
+            )
+            .await
+            .expect("save");
+        clear_cooldown(&pool).await;
+        if album == "a" {
+            let partial =
+                serde_json::to_value(repository.details("artist:artist").await.expect("details"))
+                    .expect("json");
+            assert!(partial["summary"]["score"].is_null());
+            assert_eq!(partial["summary"]["covered"], 1);
+        }
+    }
+    let overview =
+        serde_json::to_value(repository.overview().await.expect("overview")).expect("json");
+    assert_eq!(overview["items"]["artist:artist"]["score"], 50);
+    assert_eq!(
+        overview["items"]["artist:artist"]["scoredAt"],
+        "1970-01-01T00:00:01Z"
+    );
+    assert!(overview["items"].get("artist:unowned").is_none());
+}
