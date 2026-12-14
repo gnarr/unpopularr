@@ -137,6 +137,73 @@ async fn prioritizes_unrated_then_oldest_and_keeps_scores_after_failure() {
 }
 
 #[tokio::test]
+async fn rate_limited_target_yields_to_other_work_after_global_cooldown() {
+    let server = MockServer::start().await;
+    for endpoint in ["indexer", "health"] {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/{endpoint}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/api/v3/movie"))
+        .and(query_param("tmdbId", "10"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{"id":99,"tmdbId":10}])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3/release"))
+        .and(query_param("movieId", "99"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "7200"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let pool = seeded("radarr").await;
+    sqlx::query("INSERT INTO movie_snapshots(instance_id,tmdb_id,title,year,size_on_disk_bytes,file_count) VALUES ('arr',10,'First',2020,10,1),('arr',20,'Second',2020,10,1)")
+        .execute(&pool).await.expect("seed targets");
+    let instances = Arc::new(vec![Instance {
+        id: "arr".into(),
+        name: "Arr".into(),
+        kind: InstanceKind::Radarr,
+        base_url: Url::parse(&format!("{}/", server.uri())).expect("mock origin"),
+        external_url: None,
+        api_key: "secret".into(),
+        config_order: 0,
+    }]);
+    let config = config();
+    let repository = RefetchRepository::new(pool.clone(), &config, &instances);
+    let catalog = CatalogService::new(Arc::new(SqliteCatalogRepository::new(pool)));
+    let worker =
+        RefetchWorker::new(repository.clone(), catalog, instances, &config).expect("worker");
+
+    let earliest_allowed = after(Utc::now().timestamp_millis(), Duration::from_secs(7200));
+    worker.tick().await.expect("record rate limit");
+    worker.tick().await.expect("respect global cooldown");
+    let scheduler = repository.scheduler().await.expect("scheduler");
+    let ready_at = repository.ready_at(&scheduler);
+    assert!(ready_at >= earliest_allowed);
+
+    let targets = repository.targets(None).await.expect("targets");
+    let priorities = BTreeMap::from([("movie:10".into(), Some(99)), ("movie:20".into(), Some(10))]);
+    let choice = repository
+        .choose(&targets, &priorities, ready_at)
+        .await
+        .expect("choose after cooldown");
+    assert_eq!(choice.as_deref(), Some("movie:20"));
+    let choice = repository
+        .choose(
+            &targets,
+            &priorities,
+            after(ready_at, config.search_interval),
+        )
+        .await
+        .expect("choose after target retry");
+    assert_eq!(choice.as_deref(), Some("movie:10"));
+}
+
+#[tokio::test]
 async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown() {
     let server = MockServer::start().await;
     for endpoint in ["indexer", "health"] {
