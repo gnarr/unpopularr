@@ -205,15 +205,20 @@ impl SearchClient {
 
     async fn check_health(&self, instance: &Instance) -> Result<(), SearchError> {
         #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
         struct Health {
             source: String,
+            wiki_url: Option<String>,
         }
         let health: Vec<Health> = self.arr(instance, "health", &[]).await?;
         if health.iter().any(|check| {
             matches!(
                 check.source.as_str(),
-                "IndexerStatusCheck" | "IndexerLongTermStatusCheck" | "IndexerSearchCheck"
-            )
+                "IndexerStatusCheck" | "IndexerLongTermStatusCheck"
+            ) || (check.source == "IndexerSearchCheck"
+                && check.wiki_url.as_deref().is_some_and(|url| {
+                    url.ends_with("#no-indexers-available-with-interactive-search-enabled")
+                }))
         }) {
             return Err(SearchError::new(
                 "Upstream reports unavailable interactive indexers",
@@ -434,7 +439,9 @@ fn existing_file_rejection(reason: &str) -> bool {
         "Existing file on disk has a equal or higher Custom Format score:",
         "Existing file on disk has Custom Format score within Custom Format score increment:",
         "Existing file meets cutoff:",
+        "Existing files meets cutoff:",
         "Existing file and the Quality profile does not allow upgrades",
+        "Existing files and the Quality profile does not allow upgrades",
         "Existing file on disk is of equal or higher quality:",
         "Existing episode file on disk is of equal or higher preference:",
     ]
