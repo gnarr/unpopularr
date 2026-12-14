@@ -50,10 +50,15 @@ async fn setup(server: &MockServer, version: u8, indexers: serde_json::Value) {
         .respond_with(ResponseTemplate::new(200).set_body_json(indexers))
         .mount(server)
         .await;
+    let health = if version == 3 {
+        json!([{"source":"IndexerSearchCheck","wikiUrl":"https://wiki.servarr.com/sonarr/system#no-indexers-available-with-automatic-search-enabled-sonarr-will-not-provide-any-automatic-search-results"}])
+    } else {
+        json!([])
+    };
     Mock::given(method("GET"))
         .and(path(format!("/proxy/api/v{version}/health")))
         .and(header("X-Api-Key", "arr-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .respond_with(ResponseTemplate::new(200).set_body_json(health))
         .mount(server)
         .await;
 }
@@ -184,7 +189,8 @@ async fn lidarr_reads_album_releases_and_accepts_protocol_class_names() {
     Mock::given(method("GET")).and(path("/proxy/api/v1/release")).and(query_param("albumId", "42"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {"title":"Artist - Album", "indexer":"nzb", "indexerId":8, "protocol":"UsenetDownloadProtocol",
-             "approved":false,"rejections":["Existing files on disk is of equal or higher preference: FLAC"]}
+             "approved":false,"rejections":["Existing files on disk is of equal or higher preference: FLAC",
+             "Existing files meets cutoff: FLAC", "Existing files and the Quality profile does not allow upgrades"]}
         ]))).expect(1).mount(&server).await;
     let client = SearchClient::new(&config()).expect("client");
     let instance = instance(&server, InstanceKind::Lidarr);
