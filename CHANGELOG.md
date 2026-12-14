@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.14.0](https://github.com/gnarr/unpopularr/compare/bc7715d54c06b0f0904cac79be70479b3ab06726..0.14.0) - 2026-12-14
+#### Features
+- (**refetch**) show scores, evidence, and scheduler activity (#63) - ([c0535c0](https://github.com/gnarr/unpopularr/commit/c0535c0f0fde13bb50bdb58c1dcdd5bf44b18ab7)) - Gunnar Cortes
+- (**refetch**) persist scores and pace background searches (#62) - ([7eb0e3b](https://github.com/gnarr/unpopularr/commit/7eb0e3b3efc83feb0a1f375514868f694005763b)) - Gunnar Cortes
+- (**refetch**) add read-only release and indexer adapters (#61) - ([bc7715d](https://github.com/gnarr/unpopularr/commit/bc7715d54c06b0f0904cac79be70479b3ab06726)) - Gunnar Cortes
+
+- - -
+
 ## [0.13.0](https://github.com/gnarr/unpopularr/compare/e3881bc751f6e68d8a66939c7a244342c5bc5778..0.13.0) - 2026-12-14
 #### Features
 - (**refetch**) add availability scoring domain (#60) - ([e3881bc](https://github.com/gnarr/unpopularr/commit/e3881bc751f6e68d8a66939c7a244342c5bc5778)) - Gunnar Cortes
