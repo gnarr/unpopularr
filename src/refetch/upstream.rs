@@ -194,7 +194,6 @@ impl SearchClient {
             .map(|(name, value)| (*name, value.as_str()))
             .collect();
         let indexers: Vec<ArrIndexer> = self.arr(instance, "indexer", &[]).await?;
-        self.check_health(instance).await?;
         let path = format!("{}/release", api_base(instance.kind));
         let releases: Vec<ArrRelease> = get(
             &self.http,
@@ -205,7 +204,6 @@ impl SearchClient {
             SEARCH_TIMEOUT,
         )
         .await?;
-        self.check_health(instance).await?;
         if releases.iter().any(|release| {
             release.rejections.iter().any(|reason| {
                 reason == "Unexpected error processing release"
@@ -218,30 +216,6 @@ impl SearchClient {
             .into_iter()
             .filter_map(|release| release.suitable(&instance.id, search, &indexers, &self.metadata))
             .collect())
-    }
-
-    async fn check_health(&self, instance: &Instance) -> Result<(), SearchError> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Health {
-            source: String,
-            wiki_url: Option<String>,
-        }
-        let health: Vec<Health> = self.arr(instance, "health", &[]).await?;
-        if health.iter().any(|check| {
-            matches!(
-                check.source.as_str(),
-                "IndexerStatusCheck" | "IndexerLongTermStatusCheck"
-            ) || (check.source == "IndexerSearchCheck"
-                && check.wiki_url.as_deref().is_some_and(|url| {
-                    url.ends_with("#no-indexers-available-with-interactive-search-enabled")
-                }))
-        }) {
-            return Err(SearchError::new(
-                "Upstream reports unavailable interactive indexers",
-            ));
-        }
-        Ok(())
     }
 
     async fn arr<T: DeserializeOwned>(
