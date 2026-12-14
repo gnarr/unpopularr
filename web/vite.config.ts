@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 function preserveDistGitkeep(): Plugin {
   return {
@@ -16,7 +17,36 @@ function preserveDistGitkeep(): Plugin {
 // The dev server proxies the API to the running Rust backend so the browser
 // only ever talks to one origin — no CORS needed in dev or prod.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), preserveDistGitkeep()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    preserveDistGitkeep(),
+    VitePWA({
+      strategies: 'injectManifest',
+      filename: 'sw.ts',
+      srcDir: 'src',
+      injectRegister: false,
+      includeAssets: ['apple-touch-icon.png'],
+      manifest: {
+        id: '/',
+        name: 'unpopularr',
+        short_name: 'unpopularr',
+        description: 'Browse your media library, playback activity, and Refetch scores.',
+        lang: 'en',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        theme_color: '#020617',
+        background_color: '#020617',
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        shortcuts: [{ name: 'Activity', url: '/activity' }],
+      },
+    }),
+  ],
   server: {
     port: 5173,
     proxy: {

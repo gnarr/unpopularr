@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQueueRefetch, type RefetchChild, type RefetchDetails, type RefetchSummary } from '../api/refetch'
 import type { ContentType } from '../api/types'
 import { absoluteTime, relativeTime } from '../lib/format'
+import { useOnline } from '../lib/useOnline'
 import { Button } from './Button'
 
 export const REFETCH_HINT = 'Estimated ability to reacquire a suitable copy, from 0 to 100.'
@@ -36,6 +37,7 @@ export function RefetchControls({ kind, id, details, children }: {
   children?: ReactNode
 }) {
   const queue = useQueueRefetch(kind, id)
+  const online = useOnline()
   if (!details || details.summary.total === 0) return null
 
   const queued = details.queued > 0
@@ -44,7 +46,7 @@ export function RefetchControls({ kind, id, details, children }: {
     <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div className="py-1.5">{children ?? <RefetchScore summary={details.summary} />}</div>
       <div>
-        <Button type="button" disabled={queued || queue.isPending} onClick={() => queue.mutate()}>
+        <Button type="button" disabled={!online || queued || queue.isPending} onClick={() => queue.mutate()}>
           <span aria-live="polite">
             {queue.isPending ? 'Queueing…' : queued ? 'Refetch score queued' : action}
           </span>

@@ -312,6 +312,18 @@ running and monitoring syncs.
 The UI has no authentication of its own; the trusted-network or authenticating
 reverse-proxy guidance above applies to it as well.
 
+### Install and browse offline
+
+Open the app over HTTPS or on localhost. Use **Install app** when the browser
+offers it, or use the browser’s install menu. On iPhone and iPad, use Safari’s
+**Share → Add to Home Screen** and enable **Open as Web App** when offered.
+
+Open the catalog and the items you want to browse while connected. The app can
+show the saved catalog, previously viewed details, and Refetch scores offline.
+Activity, syncs, and score calculations require a connection. Saved views are
+stored in the browser for up to seven days. Clear the site’s browser data to
+remove them. When an update is available, use **Reload app** to apply it.
+
 The compiled frontend in `web/dist` is embedded into the binary at build time,
 the same way migrations are embedded. A fresh checkout ships only a placeholder,
 so the UI routes report `frontend not built` until you build it (see
