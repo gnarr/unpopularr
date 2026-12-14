@@ -19,10 +19,12 @@ export function CatalogTable({
   onSortingChange: (sorting: SortingState) => void
 }) {
   const columns = useMemo(() => buildColumns(hasPlayback, refetch), [hasPlayback, refetch])
+  // TanStack caches accessor values on the rows until the data reference changes.
+  const data = useMemo(() => refetch ? [...items] : items, [items, refetch])
 
   const table = useTable({
     features: catalogTableFeatures,
-    data: items,
+    data,
     columns,
     state: { sorting },
     // react-table hands us an updater (value or fn); resolve it against the

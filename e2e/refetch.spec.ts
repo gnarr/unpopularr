@@ -6,8 +6,10 @@ test.beforeAll(seedViaSyncs)
 test('shows Refetch evidence, remembers column visibility, and reports scheduler progress', async ({ page }) => {
   const scoredAt = '2026-03-01T04:05:06Z'
   const summary = { score: 67, scoredAt, covered: 1, total: 1, failures: 1 }
+  let latestScore = summary.score
+  await page.clock.install()
   await page.route('**/api/v1/refetch', (route) =>
-    route.fulfill({ json: { items: { 'movie:550': summary } } }),
+    route.fulfill({ json: { items: { 'movie:550': { ...summary, score: latestScore } } } }),
   )
   await page.route('**/api/v1/refetch/movie/550', (route) =>
     route.fulfill({ json: {
@@ -41,7 +43,11 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
 
   await page.goto('/')
   await expect(page.getByRole('columnheader', { name: 'Refetch' })).toBeVisible()
-  await expect(page.getByRole('row', { name: /Mock Movie/ }).getByRole('cell', { name: '67' })).toBeVisible()
+  const refetchCell = page.getByRole('row', { name: /Mock Movie/ }).getByRole('cell').last()
+  await expect(refetchCell).toHaveText('67')
+  latestScore = 12
+  await page.clock.fastForward(30_000)
+  await expect(refetchCell).toHaveText('12')
   await page.getByRole('checkbox', { name: 'Show Refetch' }).uncheck()
   await page.reload()
   await expect(page.getByRole('checkbox', { name: 'Show Refetch' })).not.toBeChecked()
