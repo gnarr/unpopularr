@@ -56,6 +56,9 @@ fn serve(path: &str, bytes: Vec<u8>) -> Response {
 }
 
 fn content_type(path: &str) -> String {
+    if path.ends_with(".webmanifest") {
+        return "application/manifest+json".to_owned();
+    }
     mime_guess::from_path(path)
         .first_or_octet_stream()
         .essence_str()
@@ -81,6 +84,10 @@ mod tests {
         assert_eq!(content_type("index.html"), "text/html");
         assert_eq!(content_type("assets/app.css"), "text/css");
         assert!(content_type("assets/app.js").contains("javascript"));
+        assert_eq!(
+            content_type("manifest.webmanifest"),
+            "application/manifest+json"
+        );
     }
 
     #[test]

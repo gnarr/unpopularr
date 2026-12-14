@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { Header } from './components/Header'
+import { PwaControls } from './components/PwaControls'
 import { CatalogView } from './catalog/CatalogView'
 import { ActivityView } from './activity/ActivityView'
 import { SeriesDetailView } from './series/SeriesDetailView'
@@ -32,8 +33,9 @@ export default function App() {
 function Layout() {
   useRefreshContentAfterSync()
   return (
-    <div className="min-h-full">
+    <div className="min-h-full pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <Header />
+      <PwaControls />
       <main className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6">
         <Outlet />
       </main>

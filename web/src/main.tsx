@@ -7,7 +7,14 @@ import './index.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+    queries: {
+      staleTime: 30_000,
+      retry: (attempt) => navigator.onLine && attempt < 1,
+      networkMode: 'always',
+      refetchOnReconnect: 'always',
+      refetchOnWindowFocus: false,
+    },
+    mutations: { networkMode: 'always' },
   },
 })
 

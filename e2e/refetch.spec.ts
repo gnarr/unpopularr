@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { seedViaSyncs } from './seed'
 
+test.use({ serviceWorkers: 'block' })
 test.beforeAll(seedViaSyncs)
 
 test('shows Refetch evidence, remembers column visibility, and reports scheduler progress', async ({ page }) => {

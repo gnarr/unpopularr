@@ -73,13 +73,14 @@ export function useArtist(musicBrainzId: string) {
 
 // A 404 is a definitive "no such item" — don't burn the default retry on it.
 function retryExceptNotFound(failureCount: number, error: Error) {
-  return error instanceof ApiError && error.status === 404 ? false : failureCount < 1
+  return navigator.onLine && failureCount < 1 && !(error instanceof ApiError && error.status === 404)
 }
 
 export function useSyncStatus() {
   return useQuery({
     queryKey: queryKeys.sync,
     queryFn: getSyncStatus,
+    networkMode: 'online',
     // Poll only while a sync is running; stop on any terminal status.
     refetchInterval: (query) =>
       query.state.data?.status === 'running' ? POLL_INTERVAL_MS : false,
@@ -91,6 +92,7 @@ export function usePlaybackSyncStatus() {
   return useQuery({
     queryKey: queryKeys.playbackSync,
     queryFn: getPlaybackSyncStatus,
+    networkMode: 'online',
     retry: false,
     refetchInterval: (query) => {
       const data = query.state.data
