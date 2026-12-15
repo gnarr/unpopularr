@@ -1,3 +1,4 @@
+import { Library } from 'lucide-react'
 import { useStartSync } from '../api/mutations'
 import { useSyncStatus } from '../api/queries'
 import type { SyncRun } from '../api/types'
@@ -13,9 +14,9 @@ export function SyncPanel() {
   const running = run?.status === 'running'
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-100">Library sync</h2>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-100"><Library size={18} className="text-indigo-400" /> Library sync</h2>
         <Button onClick={() => start.mutate()} disabled={running || start.isPending}>
           {running ? 'Syncing…' : start.isPending ? 'Starting…' : 'Run sync now'}
         </Button>

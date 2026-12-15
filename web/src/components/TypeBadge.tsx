@@ -1,19 +1,18 @@
+import { Clapperboard, Music2, Tv } from 'lucide-react'
 import type { ContentType } from '../api/types'
 
-const META: Record<ContentType, { label: string; icon: string; className: string }> = {
-  movie: { label: 'Movie', icon: '🎬', className: 'bg-sky-500/15 text-sky-300' },
-  series: { label: 'Series', icon: '📺', className: 'bg-violet-500/15 text-violet-300' },
-  artist: { label: 'Artist', icon: '🎵', className: 'bg-emerald-500/15 text-emerald-300' },
+export const mediaTypes = {
+  movie: { label: 'Movie', plural: 'Movies', icon: Clapperboard, color: 'text-sky-300' },
+  series: { label: 'Series', plural: 'Series', icon: Tv, color: 'text-violet-300' },
+  artist: { label: 'Artist', plural: 'Artists', icon: Music2, color: 'text-teal-300' },
 }
 
 export function TypeBadge({ type }: { type: ContentType }) {
-  const meta = META[type]
+  const { label, icon: Icon, color } = mediaTypes[type]
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${meta.className}`}
-    >
-      <span aria-hidden>{meta.icon}</span>
-      {meta.label}
+    <span title={label} className={`inline-flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-current/10 ${color}`}>
+      <Icon size={18} />
+      <span className="sr-only">{label}</span>
     </span>
   )
 }

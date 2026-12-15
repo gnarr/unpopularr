@@ -77,7 +77,7 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
       <RefetchControls kind="series" id={data.tvdbId} details={refetch} />
 
       {playback !== null && watchStrip.hasWatchData && (
-        <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+        <section className="panel">
           <header className="border-b border-slate-800 px-4 py-3">
             <h2 className="text-sm font-semibold text-slate-100">Watch time by episode</h2>
           </header>

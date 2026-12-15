@@ -37,17 +37,17 @@ export function DetailHeaderCard({
   const neverPlayed = playback !== null && playback.playCount === 0
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/40">
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3">
+    <section className="panel">
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-800 px-5 py-5">
         <TypeBadge type={type} />
-        <h1 className="text-lg font-semibold text-slate-100">
+        <h1 className="page-title [overflow-wrap:anywhere]">
           {displayName} {year !== undefined && <span className="text-slate-500">({year})</span>}
         </h1>
         <div className="ml-auto">
           <InstanceChips instances={instances} />
         </div>
       </header>
-      <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Total size" value={formatBytes(sizeOnDiskBytes)} />
         <StatCard label="Files" value={fileCount.toLocaleString()} />
         {playback !== null && (

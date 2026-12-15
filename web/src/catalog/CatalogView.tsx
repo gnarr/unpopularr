@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
-import { useNavigate } from 'react-router'
-import { useContent } from '../api/queries'
+import { Link, useNavigate } from 'react-router'
+import { RefreshCw } from 'lucide-react'
+import { useOnline } from '../lib/useOnline'
+import { relativeTime, absoluteTime } from '../lib/format'
+import { useContent, useSyncStatus } from '../api/queries'
 import { useRefetchOverview } from '../api/refetch'
 import type { ContentType } from '../api/types'
 import { playbackAvailable } from '../lib/content'
@@ -16,6 +19,8 @@ import { useCatalogSettings } from './catalogSettings'
 export function CatalogView() {
   const navigate = useNavigate()
   const content = useContent()
+  const online = useOnline()
+  const { data: sync } = useSyncStatus()
   const refetch = useRefetchOverview()
   const [settings, update, resetFilters] = useCatalogSettings()
 
@@ -30,10 +35,10 @@ export function CatalogView() {
       search: settings.search,
       types,
       instanceIds,
-      neverPlayedOnly: settings.neverPlayedOnly,
+      neverPlayedOnly: hasPlayback && settings.neverPlayedOnly,
     }
     return items.filter((item) => matchesFilters(item, filters))
-  }, [items, settings.search, types, instanceIds, settings.neverPlayedOnly])
+  }, [items, hasPlayback, settings.search, types, instanceIds, settings.neverPlayedOnly])
 
   if (content.isPending) {
     return (
@@ -70,41 +75,47 @@ export function CatalogView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="page-title">Catalog <span className="ml-2 text-base font-medium tracking-normal text-slate-400">{items.length.toLocaleString()} items</span></h1>
+        {online && <Link to="/activity" className="flex items-center gap-2 text-xs text-slate-400 hover:text-indigo-300 sm:text-sm" title={sync?.completedAt ? absoluteTime(sync.completedAt) : undefined}>
+          <RefreshCw size={14} className={sync?.status === 'running' ? 'animate-spin' : ''} />
+          {sync?.status === 'running' ? 'Syncing…' : sync?.completedAt ? `Last sync ${relativeTime(sync.completedAt)}` : 'Sync library'}
+        </Link>}
+      </div>
       <CatalogStats items={items} hasPlayback={hasPlayback} />
-      <CatalogToolbar
-        items={items}
-        search={settings.search}
-        onSearch={(value) => update({ search: value })}
-        types={types}
-        onTypes={(value) => update({ types: [...value] })}
-        instanceIds={instanceIds}
-        onInstanceIds={(value) => update({ instanceIds: [...value] })}
-        neverPlayedOnly={settings.neverPlayedOnly}
-        onNeverPlayedOnly={(value) => update({ neverPlayedOnly: value })}
-        hasPlayback={hasPlayback}
-        showRefetch={refetch.data ? settings.showRefetch : undefined}
-        onShowRefetch={(showRefetch) => update({ showRefetch })}
-      />
-      {!hasPlayback && (
-        <div className="rounded-md border border-slate-800 bg-slate-900/50 px-4 py-3 text-sm text-slate-400">
-          Playback data not available — configure a Tautulli source to identify never-played
-          content.
-        </div>
-      )}
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="No items match your filters"
-          action={<Button onClick={resetFilters}>Clear filters</Button>}
-        />
-      ) : (
-        <CatalogTable
-          items={filtered}
+      <section className="panel">
+        <CatalogToolbar
+          onClear={resetFilters}
+          items={items}
+          search={settings.search}
+          onSearch={(value) => update({ search: value })}
+          types={types}
+          onTypes={(value) => update({ types: [...value] })}
+          instanceIds={instanceIds}
+          onInstanceIds={(value) => update({ instanceIds: [...value] })}
+          neverPlayedOnly={settings.neverPlayedOnly}
+          onNeverPlayedOnly={(value) => update({ neverPlayedOnly: value })}
           hasPlayback={hasPlayback}
-          refetch={settings.showRefetch ? refetch.data?.items : undefined}
-          sorting={settings.sorting}
-          onSortingChange={(sorting) => update({ sorting })}
+          showRefetch={refetch.data ? settings.showRefetch : undefined}
+          onShowRefetch={(showRefetch) => update({ showRefetch })}
         />
-      )}
+        {filtered.length === 0 ? (
+          <EmptyState
+            title="No items match your filters"
+            action={<Button onClick={resetFilters}>Clear filters</Button>}
+          />
+        ) : (
+          <CatalogTable
+            pageIndex={settings.pageIndex ?? 0}
+            onPageChange={(pageIndex) => update({ pageIndex })}
+            items={filtered}
+            hasPlayback={hasPlayback}
+            refetch={settings.showRefetch ? refetch.data?.items : undefined}
+            sorting={settings.sorting}
+            onSortingChange={(sorting) => update({ sorting })}
+          />
+        )}
+      </section>
     </div>
   )
 }

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Navigate, Outlet, Route, Routes } from 'react-router'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { Header } from './components/Header'
 import { PwaControls } from './components/PwaControls'
 import { CatalogView } from './catalog/CatalogView'
@@ -32,11 +32,20 @@ export default function App() {
 // useRefreshContentAfterSync() running on every page, not just the catalog.
 function Layout() {
   useRefreshContentAfterSync()
+  const { pathname } = useLocation()
+  const catalogScroll = useRef(0)
+  useLayoutEffect(() => {
+    window.scrollTo(0, pathname === '/' ? catalogScroll.current : 0)
+    return () => {
+      if (pathname === '/') catalogScroll.current = window.scrollY
+    }
+  }, [pathname])
+
   return (
     <div className="min-h-full pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <Header />
       <PwaControls />
-      <main className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6">
+      <main className="shell py-6 sm:py-8">
         <Outlet />
       </main>
     </div>

@@ -21,11 +21,11 @@ export function InstanceTable({ rows, extraHeader }: { rows: InstanceRow[]; extr
   if (rows.length <= 1) return null
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <h2 className="text-sm font-semibold text-slate-100">Instances</h2>
       </header>
-      <div className="p-4">
+      <div className="overflow-x-auto p-4">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>

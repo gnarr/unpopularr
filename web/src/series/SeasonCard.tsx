@@ -13,7 +13,7 @@ export function SeasonCard({ season, refetch }: { season: SeriesSeasonDetail; re
   return (
     <section
       data-testid={`season-${season.seasonNumber}`}
-      className="rounded-lg border border-slate-800 bg-slate-900/40"
+      className="panel"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-800 px-4 py-2.5">
         <h3 className="text-sm font-semibold text-slate-100">Season {season.seasonNumber}</h3>

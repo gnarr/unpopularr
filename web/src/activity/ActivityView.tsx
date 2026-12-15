@@ -19,6 +19,7 @@ export function ActivityView() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      <h1 className="page-title">Activity</h1>
       <SyncPanel />
       <PlaybackSyncPanel />
       <RefetchPanel />

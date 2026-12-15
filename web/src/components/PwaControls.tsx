@@ -41,7 +41,7 @@ export function PwaControls() {
 
   return (
     <div className="border-b border-slate-800 bg-slate-900">
-      <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-3 px-4 py-2 text-sm sm:px-6">
+      <div className="shell flex flex-wrap items-center gap-3 py-2 text-sm">
         {!online && <p role="status" className="text-amber-200">You’re offline. You can browse saved library data.</p>}
         {updateAvailable && (
           <div className="flex flex-wrap items-center gap-3">

@@ -69,14 +69,14 @@ function ArtistDetail({ data }: { data: ArtistDetails }) {
       />
       <RefetchControls kind="artist" id={data.musicBrainzId} details={refetch} />
 
-      <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+      <section className="panel">
         <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-100">Albums</h2>
         </header>
         {data.albums.length === 0 ? (
           <p className="p-4 text-sm text-slate-400">No album file data.</p>
         ) : (
-          <div className="p-4">
+          <div className="overflow-x-auto p-4">
             <table className="w-full border-separate border-spacing-0 text-sm">
               <thead>
                 <tr>
