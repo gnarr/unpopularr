@@ -43,7 +43,7 @@ export function RefetchControls({ kind, id, details, children }: {
   const queued = details.queued > 0
   const action = details.summary.score === null ? 'Calculate Refetch score' : 'Recalculate Refetch score'
   return (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+    <div className="panel flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4 [overflow-wrap:anywhere]">
       <div className="py-1.5">{children ?? <RefetchScore summary={details.summary} />}</div>
       <div>
         <Button type="button" disabled={!online || queued || queue.isPending} onClick={() => queue.mutate()}>

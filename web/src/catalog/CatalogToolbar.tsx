@@ -1,13 +1,11 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { ChevronDown, Search, Server, X } from 'lucide-react'
 import type { ContentItem, ContentType } from '../api/types'
-
-const TYPE_LABELS: Record<ContentType, string> = {
-  movie: 'Movies',
-  series: 'Series',
-  artist: 'Artists',
-}
+import { mediaTypes } from '../components/TypeBadge'
+import { ALL_TYPES } from './catalogSettings'
 
 interface Props {
+  onClear: () => void
   items: ContentItem[]
   search: string
   onSearch: (value: string) => void
@@ -33,71 +31,85 @@ export function CatalogToolbar(props: Props) {
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [props.items])
 
+  const menu = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (menu.current && !menu.current.contains(event.target as Node)) menu.current.open = false
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [])
+
+  const all = props.types.size === ALL_TYPES.length
+  const filtered = !all || props.instanceIds.size > 0 || props.search || props.neverPlayedOnly
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <input
-        type="search"
-        value={props.search}
-        onChange={(event) => props.onSearch(event.target.value)}
-        placeholder="Search by name…"
-        className="w-full max-w-xs rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none sm:w-64"
-      />
-
-      <ToggleGroup>
-        {(Object.keys(TYPE_LABELS) as ContentType[]).map((type) => (
-          <Toggle
-            key={type}
-            active={props.types.has(type)}
-            onClick={() => props.onTypes(toggle(props.types, type))}
-          >
-            {TYPE_LABELS[type]}
-          </Toggle>
-        ))}
-      </ToggleGroup>
-
-      {instances.length > 1 && (
-        <ToggleGroup>
-          <Toggle active={props.instanceIds.size === 0} onClick={() => props.onInstanceIds(new Set())}>
-            All
-          </Toggle>
-          {instances.map((instance) => (
-            <Toggle
-              key={instance.id}
-              active={props.instanceIds.has(instance.id)}
-              onClick={() => props.onInstanceIds(toggle(props.instanceIds, instance.id))}
-            >
-              {instance.name}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-      )}
-
-      <label
-        className={`ml-auto inline-flex items-center gap-2 text-sm ${
-          props.hasPlayback ? 'text-slate-300' : 'cursor-not-allowed text-slate-600'
-        }`}
-        title={props.hasPlayback ? undefined : 'Requires playback data'}
-      >
-        <input
-          type="checkbox"
-          disabled={!props.hasPlayback}
-          checked={props.neverPlayedOnly}
-          onChange={(event) => props.onNeverPlayedOnly(event.target.checked)}
-          className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"
-        />
-        Never played only
-      </label>
-      {props.showRefetch !== undefined && (
-        <label className="inline-flex items-center gap-2 text-sm text-slate-300">
-          <input
-            type="checkbox"
-            checked={props.showRefetch}
-            onChange={(event) => props.onShowRefetch(event.target.checked)}
-            className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-indigo-500"
-          />
-          Show Refetch
+    <div className="space-y-3 p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1" role="group" aria-label="Media type">
+          <button className="filter" aria-pressed={all} onClick={() => props.onTypes(new Set(ALL_TYPES))}>All</button>
+          {ALL_TYPES.map(type => {
+            const { icon: Icon, plural } = mediaTypes[type]
+            const active = !all && props.types.has(type)
+            return (
+              <button key={type} className="filter" aria-pressed={active}
+                onClick={() => {
+                  const next = all ? new Set([type]) : toggle(props.types, type)
+                  props.onTypes(next.size ? next : new Set(ALL_TYPES))
+                }}>
+                <Icon size={15} className="hidden sm:block" /> {plural}
+              </button>
+            )
+          })}
+        </div>
+        <label className="control w-full sm:w-72">
+          <Search size={17} className="shrink-0 text-slate-400" />
+          <input type="search" value={props.search} aria-label="Search catalog"
+            onChange={event => props.onSearch(event.target.value)}
+            placeholder="Search catalog…" className="w-full min-w-0 bg-transparent outline-none placeholder:text-slate-500" />
         </label>
-      )}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-5 text-[13px] text-slate-300">
+        {instances.length > 1 && (
+          <details ref={menu} className="relative"
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.currentTarget.open = false
+                event.currentTarget.querySelector('summary')?.focus()
+              }
+            }}
+            onBlur={event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+            }}>
+            <summary className="control cursor-pointer list-none">
+              <Server size={15} /> {props.instanceIds.size ? `Instances (${props.instanceIds.size})` : 'All instances'} <ChevronDown size={14} />
+            </summary>
+            <div className="panel absolute top-full z-15 mt-1 max-h-64 w-56 overflow-auto p-2 [overflow-wrap:anywhere] shadow-xl">
+              <button className="w-full p-2 text-left text-indigo-300" onClick={() => props.onInstanceIds(new Set())}>All instances</button>
+              {instances.map(instance => (
+                <label key={instance.id} className="flex cursor-pointer items-center gap-2 rounded-md p-2 hover:bg-slate-800">
+                  <input type="checkbox" checked={props.instanceIds.has(instance.id)}
+                    onChange={() => props.onInstanceIds(toggle(props.instanceIds, instance.id))} />
+                  {instance.name}
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
+        {props.hasPlayback && (
+          <label className="option">
+            <input type="checkbox" checked={props.neverPlayedOnly} onChange={event => props.onNeverPlayedOnly(event.target.checked)} />
+            Never played only
+          </label>
+        )}
+        {props.showRefetch !== undefined && (
+          <label className="option">
+            <input type="checkbox" checked={props.showRefetch} onChange={event => props.onShowRefetch(event.target.checked)} />
+            Show Refetch
+          </label>
+        )}
+        {filtered && <button className="flex items-center gap-1 text-indigo-300" onClick={props.onClear}><X size={14} /> Reset</button>}
+      </div>
     </div>
   )
 }
@@ -107,29 +119,4 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
   if (next.has(value)) next.delete(value)
   else next.add(value)
   return next
-}
-
-function ToggleGroup({ children }: { children: ReactNode }) {
-  return <div className="flex gap-1 rounded-md border border-slate-800 p-0.5">{children}</div>
-}
-
-function Toggle({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded px-2 py-1 text-xs font-medium transition ${
-        active ? 'bg-slate-700 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-      }`}
-    >
-      {children}
-    </button>
-  )
 }

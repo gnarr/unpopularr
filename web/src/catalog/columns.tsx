@@ -39,23 +39,26 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
   const base: CatalogColumn[] = [
     helper.accessor('contentType', {
       header: 'Type',
-      cell: (ctx) => <TypeBadge type={ctx.getValue()} />,
       sortFn: 'text',
     }),
     helper.accessor('displayName', {
-      header: 'Name',
+      header: 'Title',
       cell: (ctx) => {
         const item = ctx.row.original
         const releaseYear = year(item)
         return (
-          <div className="flex items-center gap-2">
-            <Link
-              to={detailPath(item)}
-              className="font-medium text-slate-100 hover:text-indigo-300 hover:underline"
-            >
-              {item.displayName}
-            </Link>
-            {releaseYear !== null && <span className="text-slate-500">({releaseYear})</span>}
+          <div className="flex items-center gap-3">
+            <TypeBadge type={item.contentType} />
+            <div className="min-w-0">
+              <Link to={detailPath(item)} className="font-semibold text-slate-100 hover:text-indigo-300 hover:underline [overflow-wrap:anywhere]">
+                {item.displayName}
+              </Link>
+              {releaseYear !== null && <span className="ml-2 text-xs text-slate-400">{releaseYear}</span>}
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+                {item.contentType !== 'movie' && <span>{detailLabel(item)}</span>}
+                <InstanceChips instances={item.instances} />
+              </div>
+            </div>
           </div>
         )
       },
@@ -77,8 +80,6 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
     helper.accessor((item) => detailCount(item) ?? -1, {
       id: 'detail',
       header: 'Seasons / Albums',
-      cell: (ctx) => <span className="text-slate-400">{detailLabel(ctx.row.original)}</span>,
-      meta: { align: 'right' },
     }),
     // The accessor is elapsed time, not the timestamp, so that sorting
     // descending under a header reading "Age" puts the oldest items first.
@@ -100,11 +101,6 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
         },
       },
     ),
-    helper.display({
-      id: 'instances',
-      header: 'Instances',
-      cell: (ctx) => <InstanceChips instances={ctx.row.original.instances} />,
-    }),
   ]
 
   const refetchColumns = refetch ? [
@@ -124,7 +120,7 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
         if (item.playback === null) return <span className="text-slate-600">—</span>
         if (isNeverPlayed(item)) {
           return (
-            <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-medium text-red-300">
+            <span className="rounded-md bg-amber-400/10 px-2 py-1 text-xs text-amber-300">
               Never
             </span>
           )
@@ -140,7 +136,7 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
       cell: (ctx) => {
         const item = ctx.row.original
         if (item.playback === null) return <span className="text-slate-600">—</span>
-        if (isNeverPlayed(item)) return <span className="text-red-300">Never</span>
+        if (isNeverPlayed(item)) return <span className="text-slate-500">—</span>
         return (
           <span className="tabular-nums">
             {formatDuration(item.playback.playDurationSeconds)}
@@ -159,7 +155,7 @@ export function buildColumns(hasPlayback: boolean, refetch?: Record<string, Refe
         cell: (ctx) => {
           const item = ctx.row.original
           if (item.playback === null) return <span className="text-slate-600">—</span>
-          if (item.playback.playCount === 0) return <span className="text-red-300">Never</span>
+          if (item.playback.playCount === 0) return <span className="text-slate-500">—</span>
           if (item.playback.lastPlayedAt === null) return <span className="text-slate-500">—</span>
           return (
             <span title={absoluteTime(item.playback.lastPlayedAt)}>
@@ -196,7 +192,12 @@ function scoreColumn(
           </span>
         )
       }
-      return <span className="tabular-nums">{value}</span>
+      return (
+        <span className={`inline-flex items-center gap-2 tabular-nums ${id}`} title={hint}>
+          <span className="score-track"><span style={{ width: `${value}%` }} /></span>
+          {value}
+        </span>
+      )
     },
   })
 }

@@ -7,6 +7,7 @@ import type { ContentType } from '../api/types'
 // component boundary). Persisted to localStorage so filters, search, and sort
 // survive reloads and navigation.
 export interface CatalogSettings {
+  pageIndex?: number
   search: string
   // Empty array is a real, remembered choice (the user deselected every type).
   types: ContentType[]
@@ -79,6 +80,8 @@ export function parseCatalogSettings(raw: string | null): CatalogSettings {
   const record = parsed as Record<string, unknown>
 
   return {
+    ...(typeof record.pageIndex === 'number' && Number.isSafeInteger(record.pageIndex) && record.pageIndex > 0
+      ? { pageIndex: record.pageIndex } : {}),
     search: typeof record.search === 'string' ? record.search : DEFAULT_SETTINGS.search,
     types: Array.isArray(record.types)
       ? (record.types.filter((type) => CONTENT_TYPES.has(type as string)) as ContentType[])
@@ -135,7 +138,7 @@ export function useCatalogSettings(): [
   }, [settings])
 
   const update = useCallback((patch: Partial<CatalogSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }))
+    setSettings((prev) => ({ ...prev, pageIndex: undefined, ...patch }))
   }, [])
 
   const resetFilters = useCallback(() => {

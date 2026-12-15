@@ -11,9 +11,9 @@ export function StatCard({
   hint?: string
 }) {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-4 py-3" title={hint}>
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={`mt-1 text-xl font-semibold ${accent ? 'text-amber-300' : 'text-slate-100'}`}>
+    <div className="min-w-0 px-2 py-2" title={hint}>
+      <div className="text-sm text-slate-400">{label}</div>
+      <div className={`mt-1 text-lg font-semibold tracking-tight ${accent ? 'text-amber-300' : 'text-slate-100'}`}>
         {value}
       </div>
     </div>

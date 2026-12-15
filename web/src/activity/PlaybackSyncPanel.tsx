@@ -1,3 +1,4 @@
+import { CirclePlay } from 'lucide-react'
 import { PLAYBACK_NOT_CONFIGURED, type PlaybackSyncState } from '../api/client'
 import { useStartPlaybackSync } from '../api/mutations'
 import { usePlaybackSyncStatus } from '../api/queries'
@@ -18,9 +19,9 @@ export function PlaybackSyncPanel() {
   const running = run?.status === 'running'
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-100">Playback sync</h2>
+        <h2 className="flex items-center gap-2 font-semibold text-slate-100"><CirclePlay size={18} className="text-indigo-400" /> Playback sync</h2>
         <Button onClick={() => start.mutate()} disabled={running || start.isPending}>
           {running ? 'Syncing…' : start.isPending ? 'Starting…' : 'Run playback sync now'}
         </Button>

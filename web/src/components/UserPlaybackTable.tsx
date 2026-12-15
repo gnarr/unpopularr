@@ -17,11 +17,11 @@ export function UserPlaybackTable({
   if (users.length === 0 && !hasUnknownPlays) return null
 
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/40">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
         <h2 className="text-sm font-semibold text-slate-100">Watched by</h2>
       </header>
-      <div className="p-4">
+      <div className="overflow-x-auto p-4">
         {users.length > 0 && (
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead>

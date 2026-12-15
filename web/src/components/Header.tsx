@@ -1,44 +1,26 @@
-import type { ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router'
+import { Activity, LayoutGrid } from 'lucide-react'
+import { Link, NavLink, useMatch } from 'react-router'
 import { SyncBadge } from './SyncBadge'
 import { useOnline } from '../lib/useOnline'
 
 export function Header() {
-  const { pathname } = useLocation()
+  const activity = useMatch('/activity')
   const online = useOnline()
-  // Detail pages drill in from the catalog, so keep the Catalog tab lit.
-  const onCatalog =
-    pathname === '/' ||
-    ['/series', '/movies', '/artists'].some((prefix) => pathname.startsWith(prefix))
-
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/80 pt-[env(safe-area-inset-top)] backdrop-blur">
-      <div className="mx-auto flex min-h-14 max-w-screen-2xl flex-wrap items-center gap-x-2 px-4 sm:gap-x-6 sm:px-6">
-        <span className="text-lg font-semibold tracking-tight text-slate-100">
-          unpopular<span className="text-indigo-400">r</span>
-        </span>
-        <nav className="flex gap-1">
-          <Tab to="/" active={onCatalog}>
-            Catalog
-          </Tab>
-          <Tab to="/activity">Activity</Tab>
+    <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+      <div className="shell flex min-h-16 items-center gap-3 sm:gap-10">
+        <Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-white">
+          <img src="/icon-192.png" alt="" width="32" height="32" />
+          <span>unpopular<span className="text-indigo-400">r</span></span>
+        </Link>
+        <nav className="ml-auto flex gap-4 sm:ml-0 sm:gap-7">
+          <NavLink to="/" end className={activity ? 'tab' : 'tab selected'}>
+            <LayoutGrid size={16} /> Catalog
+          </NavLink>
+          <NavLink to="/activity" className="tab"><Activity size={17} /> Activity</NavLink>
         </nav>
-        <div className="ml-auto">
-          {online && <SyncBadge />}
-        </div>
+        <div className="ml-auto hidden sm:block">{online && <SyncBadge />}</div>
       </div>
     </header>
-  )
-}
-
-function Tab({ to, active, children }: { to: string; active?: boolean; children: ReactNode }) {
-  const className = (isActive: boolean) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium transition ${
-      isActive ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200'
-    }`
-  return (
-    <NavLink to={to} end className={({ isActive }) => className(active ?? isActive)}>
-      {children}
-    </NavLink>
   )
 }
