@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import { useOnline } from '../lib/useOnline'
@@ -16,13 +16,24 @@ import { CatalogTable } from './CatalogTable'
 import { CatalogToolbar } from './CatalogToolbar'
 import { useCatalogSettings } from './catalogSettings'
 
-export function CatalogView() {
+export function CatalogView({ scrollPosition }: { scrollPosition: RefObject<number> }) {
   const navigate = useNavigate()
   const content = useContent()
   const online = useOnline()
   const { data: sync } = useSyncStatus()
   const refetch = useRefetchOverview()
   const [settings, update, resetFilters] = useCatalogSettings()
+
+  useLayoutEffect(() => {
+    // Loading placeholders can clamp scrollY before the next page is ready.
+    if (!content.isSuccess) return
+    window.scrollTo(0, scrollPosition.current)
+    function rememberScroll() {
+      scrollPosition.current = window.scrollY
+    }
+    window.addEventListener('scroll', rememberScroll)
+    return () => window.removeEventListener('scroll', rememberScroll)
+  }, [content.isSuccess, scrollPosition])
 
   const items = useMemo(() => content.data ?? [], [content.data])
   const hasPlayback = useMemo(() => playbackAvailable(items), [items])

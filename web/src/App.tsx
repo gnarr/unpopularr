@@ -14,10 +14,11 @@ import { queryKeys } from './api/queryKeys'
 import type { SyncStatus } from './api/types'
 
 export default function App() {
+  const catalogScroll = useRef(0)
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<CatalogView />} />
+        <Route index element={<CatalogView scrollPosition={catalogScroll} />} />
         <Route path="activity" element={<ActivityView />} />
         <Route path="series/:tvdbId" element={<SeriesDetailView />} />
         <Route path="movies/:tmdbId" element={<MovieDetailView />} />
@@ -33,12 +34,8 @@ export default function App() {
 function Layout() {
   useRefreshContentAfterSync()
   const { pathname } = useLocation()
-  const catalogScroll = useRef(0)
   useLayoutEffect(() => {
-    window.scrollTo(0, pathname === '/' ? catalogScroll.current : 0)
-    return () => {
-      if (pathname === '/') catalogScroll.current = window.scrollY
-    }
+    if (pathname !== '/') window.scrollTo(0, 0)
   }, [pathname])
 
   return (
