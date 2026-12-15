@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.18.0](https://github.com/gnarr/unpopularr/compare/71a904e9fafa3c030a90d9e17db32e54fe311768..0.18.0) - 2026-12-15
+#### Features
+- (**web**) redesign the catalog, detail pages and activity view (#72) - ([1230b19](https://github.com/gnarr/unpopularr/commit/1230b19d36c41a4907b14544ff9f4b2932c6be66)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency vite to v8.4.4 (#71) - ([afb84cd](https://github.com/gnarr/unpopularr/commit/afb84cd06030aa0545fe7074724860effd9f1c99)) - renovate[bot]
+- (**deps**) update tokio-tracing monorepo (#70) - ([71a904e](https://github.com/gnarr/unpopularr/commit/71a904e9fafa3c030a90d9e17db32e54fe311768)) - renovate[bot]
+
+- - -
+
 ## [0.17.0](https://github.com/gnarr/unpopularr/compare/4f5efa0d96f39e343e38ff8ce2dd544f2fd68d9c..0.17.0) - 2026-12-14
 #### Features
 - (**web**) make unpopularr an installable PWA (#67) - ([4f5efa0](https://github.com/gnarr/unpopularr/commit/4f5efa0d96f39e343e38ff8ce2dd544f2fd68d9c)) - Gunnar Cortes
