@@ -10,7 +10,7 @@ use unpopularr::{
         CollectionRepository, StartSync, SyncService, SyncTrigger, adapters::arr::ArrClient,
         adapters::files::FileProbe, adapters::sqlite::SqliteCollectionRepository,
     },
-    config::AppConfig,
+    config::{AppConfig, settings::Manager},
     database,
     http::{AppState, router},
     playback::{
@@ -20,27 +20,65 @@ use unpopularr::{
     refetch::{RefetchRepository, RefetchWorker},
 };
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     init_logging();
-    let config = AppConfig::load()?;
-    let pool = database::connect(&config.database.path).await?;
+    let mut manager = Manager::load()?;
+    let mut config = manager.config()?;
+    let database_path = config.database.path.clone();
+    let listener = std::net::TcpListener::bind(config.server.bind)
+        .with_context(|| format!("failed to bind server to {}", config.server.bind))?;
+    listener.set_nonblocking(true)?;
+    info!(address = %config.server.bind, "HTTP server listening");
+    let mut startup = true;
+    loop {
+        // Dropping the old runtime stops every scheduler and its in-flight tasks
+        // before the replacement services reconcile the same database.
+        let reload = tokio::runtime::Runtime::new()?.block_on(serve(
+            manager,
+            config,
+            listener.try_clone()?,
+            &database_path,
+            startup,
+        ))?;
+        if !reload {
+            return Ok(());
+        }
+        startup = false;
+        manager = Manager::load()?;
+        config = manager.config()?;
+    }
+}
+
+async fn serve(
+    manager: Manager,
+    config: AppConfig,
+    listener: std::net::TcpListener,
+    database_path: &std::path::Path,
+    startup: bool,
+) -> Result<bool> {
+    let listener = TcpListener::from_std(listener)?;
+    let pool = database::connect(database_path).await?;
 
     let collection_repository = Arc::new(SqliteCollectionRepository::new(pool.clone()));
-    collection_repository
-        .reconcile_instances(&config.instances)
-        .await
-        .context("failed to reconcile configured instances")?;
+    // A missing configuration mount must not delete existing imports.
+    if !config.instances.is_empty() {
+        collection_repository
+            .reconcile_instances(&config.instances)
+            .await
+            .context("failed to reconcile configured instances")?;
+    }
     collection_repository
         .recover_interrupted_syncs(chrono::Utc::now())
         .await
         .context("failed to recover interrupted syncs")?;
 
     let playback_repository = Arc::new(SqlitePlaybackRepository::new(pool.clone()));
-    playback_repository
-        .reconcile_source(config.playback.as_ref().map(|playback| &playback.source))
-        .await
-        .context("failed to reconcile playback source")?;
+    if !config.instances.is_empty() {
+        playback_repository
+            .reconcile_source(config.playback.as_ref().map(|playback| &playback.source))
+            .await
+            .context("failed to reconcile playback source")?;
+    }
     playback_repository
         .recover_interrupted_syncs(chrono::Utc::now())
         .await
@@ -87,12 +125,14 @@ async fn main() -> Result<()> {
         })
         .transpose()?;
 
-    if config.sync.run_on_startup {
+    if startup && config.sync.run_on_startup && !instances.is_empty() {
         start_background_sync(&sync_service, SyncTrigger::Startup).await;
     }
-    spawn_scheduler(sync_service.clone(), config.sync.interval);
+    if !instances.is_empty() {
+        spawn_scheduler(sync_service.clone(), config.sync.interval);
+    }
     if let Some((playback, interval, run_on_startup)) = &playback_runtime {
-        if *run_on_startup {
+        if startup && *run_on_startup {
             start_background_playback_sync(playback, PlaybackSyncTrigger::Startup).await;
         }
         spawn_playback_scheduler(playback.clone(), *interval);
@@ -105,15 +145,20 @@ async fn main() -> Result<()> {
         refetch,
         instances: Arc::clone(&instances),
     });
-    let listener = TcpListener::bind(config.server.bind)
-        .await
-        .with_context(|| format!("failed to bind server to {}", config.server.bind))?;
-    info!(address = %config.server.bind, "HTTP server listening");
-
+    let reload = manager.reload();
+    let application = manager.routes().fallback_service(application);
+    let (send, recv) = tokio::sync::oneshot::channel();
     axum::serve(listener, application)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            let restart = tokio::select! {
+                ()=shutdown_signal()=>false,
+                ()=reload.notified()=>true,
+            };
+            let _ = send.send(restart);
+        })
         .await
-        .context("HTTP server failed")
+        .context("HTTP server failed")?;
+    Ok(recv.await?)
 }
 
 fn init_logging() {

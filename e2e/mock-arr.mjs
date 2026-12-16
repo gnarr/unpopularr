@@ -110,6 +110,11 @@ createServer((req, res) => {
     res.end(JSON.stringify(body))
   }
 
+  const status = url.pathname.match(/^\/(sonarr|radarr|lidarr|prowlarr)\/api\/v(1|3)\/system\/status$/)
+  if (status && req.headers['x-api-key'] === 'secret') {
+    const version = ['sonarr', 'radarr'].includes(status[1]) ? '3' : '1'
+    if (status[2] === version) return respond({ appName: status[1] })
+  }
   if (url.pathname === '/sonarr/api/v3/series') return respond(series)
   if (url.pathname === '/sonarr/api/v3/episode') {
     return respond(url.searchParams.get('seriesId') === '9' ? episodes : [])
@@ -119,6 +124,7 @@ createServer((req, res) => {
   if (url.pathname === '/lidarr/api/v1/album') return respond(albums)
   if (url.pathname === '/taut/api/v2') {
     const cmd = url.searchParams.get('cmd')
+    if (cmd === 'get_server_info' && url.searchParams.get('apikey') === 'secret') return respond(envelope({}))
     if (cmd === 'get_history') {
       const firstPage = url.searchParams.get('start') === '0'
       return respond(envelope(firstPage ? history : { recordsFiltered: 5, data: [] }))

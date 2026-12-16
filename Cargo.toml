@@ -7,6 +7,8 @@ description = "Self-hosted media library analytics backend"
 license = "MIT"
 
 [dependencies]
+tempfile = "3.27"
+getrandom = "0.4"
 anyhow = "1.0"
 async-trait = "0.1"
 axum = "0.8"
@@ -26,7 +28,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = { version = "2.5", features = ["serde"] }
 
 [dev-dependencies]
-tempfile = "3.27"
 tower = { version = "0.5", features = ["util"] }
 wiremock = "0.6"
 

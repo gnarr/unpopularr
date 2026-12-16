@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import { useOnline } from '../lib/useOnline'
 import { relativeTime, absoluteTime } from '../lib/format'
-import { useContent, useSyncStatus } from '../api/queries'
+import { useContent, useInstances, useSyncStatus } from '../api/queries'
 import { useRefetchOverview } from '../api/refetch'
 import type { ContentType } from '../api/types'
 import { playbackAvailable } from '../lib/content'
@@ -36,6 +36,7 @@ export function CatalogView({ scrollPosition }: { scrollPosition: RefObject<numb
   }, [content.isSuccess, scrollPosition])
 
   const items = useMemo(() => content.data ?? [], [content.data])
+  const { data: configured } = useInstances()
   const hasPlayback = useMemo(() => playbackAvailable(items), [items])
 
   const types = useMemo(() => new Set<ContentType>(settings.types), [settings.types])
@@ -71,6 +72,14 @@ export function CatalogView({ scrollPosition }: { scrollPosition: RefObject<numb
         description={content.error instanceof Error ? content.error.message : 'Unknown error'}
         action={<Button onClick={() => content.refetch()}>Retry</Button>}
       />
+    )
+  }
+
+  if (!items.length && configured?.length === 0) {
+    return (
+      <EmptyState title="Connect your library"
+        description="Add Sonarr, Radarr or Lidarr in Settings to start importing media."
+        action={<Button onClick={() => navigate('/settings')}>Open Settings</Button>} />
     )
   }
 
