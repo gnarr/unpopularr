@@ -75,7 +75,10 @@ export function SettingsView() {
         if (destructive && !window.confirm('Removing or changing a source ID deletes its imported data and history. Continue?')) return
         const usenet_groups = Object.fromEntries(groups)
         if (Object.keys(usenet_groups).length !== groups.length) throw new Error('Use each indexer only once.')
-        const updated = { ...draft.config, refetch: refetch && { ...refetch, usenet_groups } }
+        const updated = {
+          ...draft.config,
+          refetch: refetch || groups.length ? { ...(refetch ?? defaultRefetch), usenet_groups } : null,
+        }
         await settingsRequest(token, 'PUT', { ...draft, config: updated })
         const restart = old.server.bind !== server.bind || old.database.path !== database.path
         const saved = await settingsRequest(token)

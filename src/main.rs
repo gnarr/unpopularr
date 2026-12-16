@@ -31,9 +31,8 @@ fn main() -> Result<()> {
     info!(address = %config.server.bind, "HTTP server listening");
     let mut startup = true;
     loop {
-        // Dropping the old runtime stops every scheduler and its in-flight tasks
-        // before the replacement services reconcile the same database.
-        let reload = tokio::runtime::Runtime::new()?.block_on(serve(
+        let runtime = tokio::runtime::Runtime::new()?;
+        let reload = runtime.block_on(serve(
             manager,
             config,
             listener.try_clone()?,
@@ -43,10 +42,16 @@ fn main() -> Result<()> {
         if !reload {
             return Ok(());
         }
+        shutdown_for_reload(runtime);
         startup = false;
         manager = Manager::load()?;
         config = manager.config()?;
     }
+}
+
+fn shutdown_for_reload(runtime: tokio::runtime::Runtime) {
+    // A timed-out file probe can still be blocked in a filesystem call.
+    runtime.shutdown_timeout(Duration::from_secs(1));
 }
 
 async fn serve(
@@ -101,7 +106,7 @@ async fn serve(
         .refetch
         .as_ref()
         .map(|config| {
-            let repository = RefetchRepository::new(pool, config, &instances);
+            let repository = RefetchRepository::new(pool.clone(), config, &instances);
             let worker = RefetchWorker::new(
                 repository.clone(),
                 catalog_service.clone(),
@@ -158,7 +163,13 @@ async fn serve(
         })
         .await
         .context("HTTP server failed")?;
-    Ok(recv.await?)
+    let restart = recv.await?;
+    if restart {
+        // Drain writes and prevent old schedulers from acquiring connections
+        // before the replacement services reconcile this database.
+        pool.close().await;
+    }
+    Ok(restart)
 }
 
 fn init_logging() {
@@ -256,5 +267,23 @@ async fn shutdown_signal() {
 async fn terminate_signal() -> std::io::Result<()> {
     let mut signal = signal::unix::signal(signal::unix::SignalKind::terminate())?;
     signal.recv().await;
+    Ok(())
+}
+
+#[test]
+fn reload_does_not_wait_for_a_stuck_probe() -> Result<()> {
+    use std::sync::mpsc;
+
+    let runtime = tokio::runtime::Runtime::new()?;
+    let (started, ready) = mpsc::channel();
+    let (release, blocked) = mpsc::channel();
+    let probe = runtime.spawn_blocking(move || {
+        let _ = started.send(());
+        let _ = blocked.recv_timeout(Duration::from_secs(10));
+    });
+    ready.recv_timeout(Duration::from_secs(5))?;
+    shutdown_for_reload(runtime);
+    assert!(!probe.is_finished());
+    release.send(())?;
     Ok(())
 }

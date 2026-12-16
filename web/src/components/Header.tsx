@@ -10,7 +10,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className="shell flex min-h-16 items-center gap-3 sm:gap-10">
-        <Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-white">
+        <Link to="/" aria-label="Unpopularr home" className="flex items-center gap-2 text-lg font-bold tracking-tight text-white">
           <img src="/icon-192.png" alt="" width="32" height="32" />
           <span className="hidden min-[420px]:inline">unpopular<span className="text-indigo-400">r</span></span>
         </Link>
