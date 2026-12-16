@@ -1,4 +1,6 @@
 /data
+*.settings.json
+*.settings-token
 /target
 /.env
 /config.toml

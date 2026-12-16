@@ -7,13 +7,15 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::{
     instances::{Instance, InstanceKind},
     playback::{PlaybackProvider, PlaybackSource},
 };
+
+pub mod settings;
 
 const DEFAULT_CONFIG_PATH: &str = "config.toml";
 const DEFAULT_SYNC_INTERVAL_SECONDS: u64 = 6 * 60 * 60;
@@ -95,7 +97,7 @@ pub struct PathMapping {
     pub to: PathBuf,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawConfig {
     #[serde(default)]
     server: RawServerConfig,
@@ -109,7 +111,7 @@ struct RawConfig {
     media_probe: Option<RawMediaProbeConfig>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 struct RawRefetchConfig {
     search_interval_seconds: u64,
@@ -131,15 +133,18 @@ impl Default for RawRefetchConfig {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct RawProwlarrConfig {
     id: String,
     base_url: Url,
+    #[serde(default)]
     api_key_env: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    api_key: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct RawServerConfig {
     bind: String,
@@ -153,12 +158,12 @@ impl Default for RawServerConfig {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawDatabaseConfig {
     path: PathBuf,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct RawSyncConfig {
     interval_seconds: u64,
@@ -174,7 +179,7 @@ impl Default for RawSyncConfig {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawInstance {
     id: String,
     name: String,
@@ -182,10 +187,13 @@ struct RawInstance {
     base_url: Url,
     #[serde(default)]
     external_url: Option<Url>,
+    #[serde(default)]
     api_key_env: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    api_key: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawMediaProbeConfig {
     /// Optional: omitted when this process sees media at the same paths the
     /// *arr apps report, which is the common single-compose-stack case.
@@ -193,18 +201,21 @@ struct RawMediaProbeConfig {
     path_mappings: Vec<RawPathMapping>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawPathMapping {
     from: PathBuf,
     to: PathBuf,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct RawPlaybackConfig {
     id: String,
     provider: PlaybackProvider,
     base_url: Url,
+    #[serde(default)]
     api_key_env: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    api_key: String,
     #[serde(default = "default_playback_interval_seconds")]
     interval_seconds: u64,
     #[serde(default = "default_true")]
@@ -240,8 +251,8 @@ impl RawConfig {
         self,
         get_env: &impl Fn(&str) -> Result<String, env::VarError>,
     ) -> Result<AppConfig> {
-        if self.instances.is_empty() {
-            bail!("configuration must contain at least one [[instances]] entry");
+        if self.database.path.as_os_str().is_empty() {
+            bail!("Database path is required");
         }
         if self.sync.interval_seconds == 0 {
             bail!("sync.interval_seconds must be greater than zero");
@@ -267,24 +278,7 @@ impl RawConfig {
             if !names.insert(raw.name.to_lowercase()) {
                 bail!("duplicate instance name: {}", raw.name);
             }
-            if raw.api_key_env.trim().is_empty() {
-                bail!("instance {} api_key_env must not be empty", raw.id);
-            }
-
-            let api_key = get_env(&raw.api_key_env).with_context(|| {
-                format!(
-                    "environment variable {} referenced by instance {} is not set",
-                    raw.api_key_env, raw.id
-                )
-            })?;
-            if api_key.trim().is_empty() {
-                bail!(
-                    "environment variable {} referenced by instance {} is empty",
-                    raw.api_key_env,
-                    raw.id
-                );
-            }
-
+            let api_key = resolve_key(&raw.id, &raw.api_key_env, &raw.api_key, get_env)?;
             let base_url =
                 normalize_base_url(raw.base_url, &format!("instance {} base_url", raw.id))?;
             let external_url = raw
@@ -349,22 +343,7 @@ impl RawRefetchConfig {
             if !ids.insert(raw.id.clone()) {
                 bail!("duplicate Prowlarr id: {}", raw.id);
             }
-            if raw.api_key_env.trim().is_empty() {
-                bail!("Prowlarr {} api_key_env must not be empty", raw.id);
-            }
-            let api_key = get_env(&raw.api_key_env).with_context(|| {
-                format!(
-                    "environment variable {} referenced by Prowlarr {} is not set",
-                    raw.api_key_env, raw.id
-                )
-            })?;
-            if api_key.trim().is_empty() {
-                bail!(
-                    "environment variable {} referenced by Prowlarr {} is empty",
-                    raw.api_key_env,
-                    raw.id
-                );
-            }
+            let api_key = resolve_key(&raw.id, &raw.api_key_env, &raw.api_key, get_env)?;
             let base_url =
                 normalize_base_url(raw.base_url, &format!("Prowlarr {} base_url", raw.id))?;
             prowlarr.push(ProwlarrConfig {
@@ -431,6 +410,24 @@ fn normalize_mapped_path(path: PathBuf, label: &str) -> Result<PathBuf> {
     Ok(path.components().collect())
 }
 
+fn resolve_key(
+    id: &str,
+    name: &str,
+    value: &str,
+    get_env: &impl Fn(&str) -> Result<String, env::VarError>,
+) -> Result<String> {
+    let key = if name.is_empty() {
+        value.to_owned()
+    } else {
+        get_env(name)
+            .with_context(|| format!("environment variable {name} referenced by {id} is not set"))?
+    };
+    if key.trim().is_empty() || key.chars().any(char::is_control) {
+        bail!("Enter a valid API key for {id}");
+    }
+    Ok(key)
+}
+
 fn validate_playback(
     raw: RawPlaybackConfig,
     get_env: &impl Fn(&str) -> Result<String, env::VarError>,
@@ -439,24 +436,7 @@ fn validate_playback(
     if raw.interval_seconds == 0 {
         bail!("playback.interval_seconds must be greater than zero");
     }
-    if raw.api_key_env.trim().is_empty() {
-        bail!("playback.api_key_env must not be empty");
-    }
-
-    let api_key = get_env(&raw.api_key_env).with_context(|| {
-        format!(
-            "environment variable {} referenced by playback source {} is not set",
-            raw.api_key_env, raw.id
-        )
-    })?;
-    if api_key.trim().is_empty() {
-        bail!(
-            "environment variable {} referenced by playback source {} is empty",
-            raw.api_key_env,
-            raw.id
-        );
-    }
-
+    let api_key = resolve_key(&raw.id, &raw.api_key_env, &raw.api_key, get_env)?;
     let base_url = normalize_base_url(raw.base_url, "playback.base_url")?;
 
     Ok(PlaybackConfig {
@@ -486,6 +466,13 @@ const fn default_true() -> bool {
 fn normalize_base_url(mut url: Url, label: &str) -> Result<Url> {
     if !matches!(url.scheme(), "http" | "https") {
         bail!("{label} must use http or https");
+    }
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        bail!("{label} must not contain credentials, a query or a fragment");
     }
     if url.cannot_be_a_base() {
         bail!("{label} cannot be used as a base URL");

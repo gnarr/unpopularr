@@ -28,7 +28,7 @@ registerRoute(new NavigationRoute(async (options) => {
     await caches.delete(libraryCache)
   }
   return response
-}, { allowlist: [/^\/(?:index\.html|activity\/?|(?:movies|series|artists)\/[^/]+\/?)?(?:\?.*)?$/] }))
+}, { allowlist: [/^\/(?:index\.html|settings\/?|activity\/?|(?:movies|series|artists)\/[^/]+\/?)?(?:\?.*)?$/] }))
 
 precacheAndRoute(self.__WB_MANIFEST, { cleanURLs: false, directoryIndex: '' })
 

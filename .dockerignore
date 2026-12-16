@@ -13,6 +13,8 @@ data/
 *.db
 *.db-shm
 *.db-wal
+**/*.settings.json
+**/*.settings-token
 .env
 config.toml
 # Docs / docker meta not needed by the build

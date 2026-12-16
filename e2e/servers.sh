@@ -25,6 +25,7 @@ docker rm -f unpopularr-e2e >/dev/null 2>&1 || true
 docker run --rm --name unpopularr-e2e --network host \
   -e CARGO_TERM_COLOR=never \
   -e UNPOPULARR_CONFIG=/app/e2e/config.toml \
+  -e UNPOPULARR_SETTINGS_TOKEN=test-admin \
   -e SONARR_HD_API_KEY=secret \
   -e RADARR_UHD_API_KEY=secret \
   -e LIDARR_MAIN_API_KEY=secret \

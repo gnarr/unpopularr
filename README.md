@@ -17,8 +17,14 @@ Requirements:
 - Sonarr v3 API, Radarr v3 API, and/or Lidarr v1 API access
 - Optional Tautulli API access for Plex playback analytics
 
-Copy `config.example.toml` to `config.toml`, edit the instances, and export each
-referenced API-key environment variable:
+For a new local installation, build the UI with `npm ci --prefix web` and
+`npm run build --prefix web`, then start `cargo run`. Without a config file,
+Unpopularr listens on `127.0.0.1:3000` and uses `data/unpopularr.db`. Open
+**Settings**, unlock it, add a library and test the connection. Save, then
+run a library sync in **Activity**.
+
+Alternatively, copy `config.example.toml` to `config.toml`, edit the instances
+and export each referenced API-key environment variable.
 
 ```sh
 export RADARR_HD_API_KEY='...'
@@ -32,8 +38,34 @@ cargo run
 Set `UNPOPULARR_CONFIG` to use a different configuration path. Logging is
 controlled with `RUST_LOG`.
 
-The service has no built-in authentication. Bind it only to a trusted network,
-or place it behind an authenticating reverse proxy.
+Only Settings requires a token. Keep the service on a trusted network or
+behind an authenticating reverse proxy. Use HTTPS when accessing it remotely.
+
+### Settings access and persistence
+
+Set `UNPOPULARR_SETTINGS_TOKEN` to a long random value before starting the
+server, or read the generated token from `data/unpopularr.db.settings-token`.
+The server logs the file location. Keep the token private. A Settings
+administrator can configure outbound connections, file access and storage.
+
+The first save writes a full configuration to `<bootstrap database path>.settings.json`.
+The bootstrap path comes from the original TOML or the default above and stays
+fixed even if you change the active database in Settings. Mount its parent
+directory writable and persistent. The original TOML can stay read-only.
+Once saved, the JSON file takes precedence. To return to TOML, stop the
+server, back up the database and move the JSON file aside before starting it.
+Check source IDs first because removing or renaming IDs deletes imported data.
+
+Keys supplied in the UI are stored in plaintext in the private settings file
+(owner-only on Unix). Protect its backups. Existing environment references
+remain in use until you replace a key. Settings never returns API keys.
+Changing a service address or ID requires re-entering its key.
+
+Saving validates configuration locally and reloads background services.
+Active syncs are interrupted. Use **Test connection** separately to verify
+each service without requiring every service to be online during a save.
+Server bind and database changes apply on process restart. Moving the
+database and mounting media directories remain host operations.
 
 Instance `base_url` values must reach the Arr API directly. If an
 authentication proxy such as Authelia protects the instance, either use an
@@ -274,7 +306,7 @@ release fingerprints are grouped. An optional `[[refetch.prowlarr]]` per
 Prowlarr instance supplies tracker definitions and privacy, refreshed every
 six hours by default. Matching checks the feed's URL or uniquely matched
 credential, Prowlarr indexer ID, and protocol. Uncertain matches retain
-unknown privacy. Prowlarr keys come from environment variables. See the
+unknown privacy. Set Prowlarr keys in Settings or via TOML environment references. See the
 [configuration example](config.example.toml) and the [Prowlarr indexer resource].
 
 Usenet evidence defaults to one group because indexer names alone cannot
@@ -309,8 +341,9 @@ bind address (for example `http://127.0.0.1:3000`) in a browser. It has a
 catalog view for finding large, never-played content and an activity view for
 running and monitoring syncs.
 
-The UI has no authentication of its own; the trusted-network or authenticating
-reverse-proxy guidance above applies to it as well.
+The **Settings** page manages service connections, sync schedules, Refetch,
+media paths and server options. It requires the settings token and an online
+connection. Other pages rely on the network protections described above.
 
 ### Install and browse offline
 

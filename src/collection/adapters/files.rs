@@ -51,18 +51,9 @@ pub struct FileProbe {
 }
 
 impl FileProbe {
-    /// Warns about mappings that point nowhere now, rather than leaving the
-    /// discovery to the first sync six hours later. A missing target is not
-    /// fatal: a network mount may still be settling.
+    /// Defer filesystem access to the timed sync probe so a stalled mount
+    /// cannot block server startup or settings reload.
     pub fn new(config: MediaProbeConfig) -> Self {
-        for mapping in &config.path_mappings {
-            if !mapping.to.is_dir() {
-                warn!(
-                    directory = %mapping.to.display(),
-                    "media probe: mapped directory does not exist yet; media ages will fall back to the *arr dates"
-                );
-            }
-        }
         Self {
             mappings: config.path_mappings,
         }
@@ -358,15 +349,15 @@ mod tests {
     use crate::collection::{SeriesEpisodeSnapshot, SeriesSnapshot};
 
     fn probe(mappings: &[(&str, &str)]) -> FileProbe {
-        FileProbe {
-            mappings: mappings
+        FileProbe::new(MediaProbeConfig {
+            path_mappings: mappings
                 .iter()
                 .map(|(from, to)| PathMapping {
                     from: PathBuf::from(from),
                     to: PathBuf::from(to),
                 })
                 .collect(),
-        }
+        })
     }
 
     fn map(probe: &FileProbe, raw: &str) -> Option<PathBuf> {

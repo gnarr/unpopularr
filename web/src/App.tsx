@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { Header } from './components/Header'
 import { PwaControls } from './components/PwaControls'
 import { CatalogView } from './catalog/CatalogView'
+import { SettingsView } from './settings/SettingsView'
 import { ActivityView } from './activity/ActivityView'
 import { SeriesDetailView } from './series/SeriesDetailView'
 import { MovieDetailView } from './movie/MovieDetailView'
@@ -19,6 +20,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<CatalogView scrollPosition={catalogScroll} />} />
+        <Route path="settings" element={<SettingsView />} />
         <Route path="activity" element={<ActivityView />} />
         <Route path="series/:tvdbId" element={<SeriesDetailView />} />
         <Route path="movies/:tmdbId" element={<MovieDetailView />} />
