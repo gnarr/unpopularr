@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.19.0](https://github.com/gnarr/unpopularr/compare/0a846cb963c812011988d609e18d9660d9c18382..0.19.0) - 2026-12-16
+#### Features
+- (**settings**) configure services and schedules from the web UI (#73) - ([0a846cb](https://github.com/gnarr/unpopularr/commit/0a846cb963c812011988d609e18d9660d9c18382)) - Gunnar Cortes
+
+- - -
+
 ## [0.18.0](https://github.com/gnarr/unpopularr/compare/71a904e9fafa3c030a90d9e17db32e54fe311768..0.18.0) - 2026-12-15
 #### Features
 - (**web**) redesign the catalog, detail pages and activity view (#72) - ([1230b19](https://github.com/gnarr/unpopularr/commit/1230b19d36c41a4907b14544ff9f4b2932c6be66)) - Gunnar Cortes
