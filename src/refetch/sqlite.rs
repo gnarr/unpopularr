@@ -34,6 +34,12 @@ pub struct Overview {
     items: BTreeMap<String, Summary>,
 }
 
+impl Overview {
+    pub(crate) fn score(&self, parent: &str) -> Option<u8> {
+        self.items.get(parent)?.score
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct RefetchDetails {
     summary: Summary,
@@ -126,7 +132,11 @@ impl RefetchRepository {
     }
 
     pub async fn overview(&self) -> Result<Overview> {
-        let targets = self.targets(None).await?;
+        self.overview_for(None).await
+    }
+
+    pub(crate) async fn overview_for(&self, parent: Option<&str>) -> Result<Overview> {
+        let targets = self.targets(parent).await?;
         let mut items = BTreeMap::<_, Summary>::new();
         for row in self.statuses(&targets, false).await? {
             let target = &targets[&row.target_id];
@@ -233,6 +243,11 @@ impl RefetchRepository {
 
     pub(super) async fn targets(&self, parent: Option<&str>) -> Result<BTreeMap<String, Target>> {
         inventory::targets(&self.pool, parent).await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn coverage_key(&self, id: &str) -> Result<String> {
+        Ok(self.coverage(&self.targets(None).await?[id]))
     }
 
     pub(super) fn coverage(&self, target: &Target) -> String {

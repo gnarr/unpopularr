@@ -146,7 +146,7 @@ pub(super) async fn targets(
     Ok(targets)
 }
 
-pub(super) fn reclaim(item: ContentItem) -> (String, Option<u8>) {
+pub(crate) fn reclaim(item: &mut ContentItem) -> (String, &mut Option<u8>) {
     match item {
         ContentItem::Movie {
             tmdb_id,

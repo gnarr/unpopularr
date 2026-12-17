@@ -203,7 +203,7 @@ Unpopularr never deletes or changes anything.
 
 Popularity alone is not enough to rank deletions. It ignores size and age, so
 an episode added yesterday, a 200 MB album, and an untouched 80 GiB remux can
-all score 0. The reclaim score combines four factors, and all of them have to
+all score 0. The base reclaim score combines four factors, and all of them have to
 agree before it gets high:
 
 ```text
@@ -213,7 +213,7 @@ idle         = 1                                   if playCount == 0
 maturity     = 1 - 2^(-age_days / 180)
 size_gib     = sizeOnDiskBytes / 2^30
 space_value  = size_gib / (size_gib + 5)
-reclaim      = round(100 * unpopularity * idle * maturity * space_value)
+base_reclaim = round(100 * unpopularity * idle * maturity * space_value)
 ```
 
 - **Idle** protects recently played media. Anything played today scores 0,
@@ -231,7 +231,14 @@ Days are whole UTC calendar days, as for popularity. Timestamps in the future
 result is clamped to 0–100. Like popularity, the score is computed on every
 request and never stored.
 
-| Item (popularity 0 unless noted) | Score |
+With [Refetch](#refetch-score) disabled, Reclaim equals the base score.
+When enabled, Reclaim is `round(base_reclaim × (0.2 + 0.8 × refetch / 100))`.
+An unknown Refetch score keeps 75% of the base score, rounded to the nearest
+integer. For example, a base score of 85 becomes 64 while a search is pending,
+17 if Refetch scores 0, and 85 if Refetch scores 100. Series and artists use
+the weakest owned child once all owned children have scores.
+
+| Item (popularity 0 unless noted) | Base score |
 | --- | --- |
 | Never played, added today, 50 GiB | 0 |
 | Never played, added 30 days ago, 50 GiB | 10 |
@@ -269,8 +276,8 @@ keeps its usual interval and retry delays while working through these requests.
 
 The worker waits five minutes between searches by default. This is a global
 interval across all instances, season and episode searches, and retries.
-For routine searches, unrated targets go first, ordered by the current parent
-Reclaim score, then by target ID. Once everything has a score, the oldest
+For routine searches, unrated targets go first, ordered by the parent’s base
+Reclaim score before the Refetch adjustment, then by target ID. Once everything has a score, the oldest
 result goes first.
 Failures start with a one-hour retry delay, which grows on repeated failures.
 HTTP rate limits can extend the global cooldown. Scores, coverage, evidence,
