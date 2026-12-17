@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.20.1](https://github.com/gnarr/unpopularr/compare/21f9e013e9be1f82db1d58aa5d22cfb410b81ebd..0.20.1) - 2026-12-17
+#### Bug Fixes
+- (**storage**) count shared media pools once across bind mounts (#80) - ([21f9e01](https://github.com/gnarr/unpopularr/commit/21f9e013e9be1f82db1d58aa5d22cfb410b81ebd)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update rust crate tokio-util to v0.7.20 (#79) - ([e428b21](https://github.com/gnarr/unpopularr/commit/e428b213c5d939d8f35daa1840bd1468723a0795)) - renovate[bot]
+
+- - -
+
 ## [0.20.0](https://github.com/gnarr/unpopularr/compare/941f654cf0f1d6140d428d0b5017ad3608e48c51..0.20.0) - 2026-12-17
 #### Features
 - (**catalog**) show total and available media storage (#78) - ([0fadc46](https://github.com/gnarr/unpopularr/commit/0fadc460b96ad392848075fdebb718b5104c6da1)) - Gunnar Cortes
