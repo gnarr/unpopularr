@@ -350,10 +350,20 @@ connection. Other pages rely on the network protections described above.
 The **Library size** card shows the size of catalog items and the total and
 available space on the drives containing your Radarr, Sonarr and Lidarr root
 folders. No local media mounts are required. Each folder uses the most specific
-matching mount reported by its service. Drives with the same mount path and
-capacity count once. Totals across services are estimates. Distinct drives
-with matching paths and capacities can count as one, while a shared drive
-with different paths can count more than once. Partial readings are flagged.
+matching mount reported by its service.
+
+On Unix, if the services see different paths on one storage pool, map their
+mount paths under `[media_probe]` to directories on that pool visible to
+Unpopularr. For example, map `/movies` to `/media/movies` and `/tv` to
+`/media/tv`. When the mapped directories share a filesystem device ID and
+the services report the same capacity, the catalog counts the pool once
+and uses the lowest available-space reading. The byte counts come from the
+services. Unpopularr only checks directory metadata.
+
+Without a readable mapping, the catalog falls back to matching mount paths
+and capacities. Those estimates can count shared drives twice under different
+paths or combine distinct drives with matching paths and capacities.
+Partial readings are flagged.
 
 The catalog checks storage every five minutes while visible. Open **Settings →
 Library sync → Storage refresh interval** or set `storage_interval_seconds`

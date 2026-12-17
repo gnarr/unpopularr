@@ -69,7 +69,10 @@ impl SyncService {
         {
             return (storage, remaining);
         }
-        let storage = self.client.storage(&self.instances).await;
+        let storage = self
+            .client
+            .storage(&self.instances, self.probe.as_deref())
+            .await;
         *cache = Some((Instant::now(), storage));
         (storage, self.storage_interval)
     }

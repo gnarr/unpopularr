@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use super::ArrClient;
-use crate::instances::{Instance, InstanceKind};
+use crate::{
+    collection::adapters::files::FileProbe,
+    instances::{Instance, InstanceKind},
+};
 
 #[derive(Deserialize)]
 struct RootFolder {
@@ -44,7 +47,11 @@ impl ArrClient {
         )
     }
 
-    pub(crate) async fn storage(&self, instances: &[Instance]) -> Storage {
+    pub(crate) async fn storage(
+        &self,
+        instances: &[Instance],
+        probe: Option<&FileProbe>,
+    ) -> Storage {
         let mut reports = stream::iter(0..instances.len())
             .map(|i| async move { (&instances[i], self.media_disks(&instances[i]).await) })
             .buffer_unordered(4);
@@ -65,13 +72,85 @@ impl ArrClient {
                 }
             }
         }
-        storage.estimated = sources > 1;
-        for ((_, total), free) in drives {
-            storage.total_bytes += total;
-            storage.available_bytes += free;
-        }
+        storage.add_drives(drives, sources, probe).await;
         storage
     }
+}
+
+impl Storage {
+    async fn add_drives(
+        &mut self,
+        drives: HashMap<(PathBuf, u64), u64>,
+        sources: usize,
+        probe: Option<&FileProbe>,
+    ) {
+        let devices = mapped_devices(drives.keys().map(|(path, _)| path), probe).await;
+        let mut pools = HashMap::new();
+        for ((path, total), free) in drives {
+            if let Some(&device) = devices.get(&path) {
+                pools
+                    .entry((device, total))
+                    .and_modify(|bytes: &mut u64| *bytes = (*bytes).min(free))
+                    .or_insert(free);
+            } else {
+                self.estimated |= sources > 1;
+                self.total_bytes += total;
+                self.available_bytes += free;
+            }
+        }
+        for ((_, total), free) in pools {
+            self.total_bytes += total;
+            self.available_bytes += free;
+        }
+    }
+}
+
+// Bind mounts of the same filesystem share st_dev even when their paths differ.
+// Only inspect explicit mappings: an arbitrary Arr path may exist locally by coincidence.
+#[cfg(unix)]
+async fn mapped_devices<'a>(
+    mounts: impl Iterator<Item = &'a PathBuf>,
+    probe: Option<&FileProbe>,
+) -> HashMap<PathBuf, u64> {
+    use std::{os::unix::fs::MetadataExt, time::Duration};
+
+    let Some(probe) = probe else {
+        return HashMap::new();
+    };
+    let paths: Vec<_> = mounts
+        .filter(|mount| {
+            !mount
+                .components()
+                .any(|part| part == std::path::Component::ParentDir)
+        })
+        .filter_map(|mount| probe.mapped_path(mount).map(|local| (mount.clone(), local)))
+        .collect();
+    if paths.is_empty() {
+        return HashMap::new();
+    }
+    let lookup = tokio::task::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter_map(|(mount, local)| {
+                let metadata = local.metadata().ok()?;
+                metadata.is_dir().then(|| (mount, metadata.dev()))
+            })
+            .collect()
+    });
+    // A stalled network mount must not block the catalog.
+    tokio::time::timeout(Duration::from_secs(2), lookup)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
+
+#[cfg(not(unix))]
+async fn mapped_devices<'a>(
+    _: impl Iterator<Item = &'a PathBuf>,
+    _: Option<&FileProbe>,
+) -> HashMap<PathBuf, u64> {
+    HashMap::new()
 }
 
 fn normalized(path: &str) -> PathBuf {
@@ -132,6 +211,48 @@ mod tests {
             total_space: 100,
             free_space,
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn counts_three_mapped_bind_mounts_as_one_pool() -> Result<()> {
+        use crate::config::{MediaProbeConfig, PathMapping};
+
+        let pool = tempfile::tempdir()?;
+        let mut path_mappings = Vec::new();
+        let mut drives = HashMap::new();
+        for (name, free) in [("movies", 52), ("tv", 50), ("music", 51)] {
+            let to = pool.path().join(name);
+            std::fs::create_dir(&to)?;
+            let from = format!("/{name}");
+            path_mappings.push(PathMapping {
+                from: from.clone().into(),
+                to,
+            });
+            assert!(merge_drives(
+                &mut drives,
+                vec![root(&from)],
+                vec![disk(&from, free)]
+            ));
+        }
+        let probe = FileProbe::new(MediaProbeConfig { path_mappings });
+        let mut storage = Storage::default();
+        storage.add_drives(drives, 3, Some(&probe)).await;
+        assert_eq!((storage.total_bytes, storage.available_bytes), (100, 50));
+        assert!(!storage.estimated);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn keeps_unverified_mounts_separate_even_with_identical_readings() {
+        let drives = HashMap::from([
+            ((PathBuf::from("/tv"), 100), 50),
+            ((PathBuf::from("/movies"), 100), 50),
+        ]);
+        let mut storage = Storage::default();
+        storage.add_drives(drives, 2, None).await;
+        assert_eq!((storage.total_bytes, storage.available_bytes), (200, 100));
+        assert!(storage.estimated);
     }
 
     #[test]
