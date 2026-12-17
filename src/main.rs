@@ -144,7 +144,9 @@ async fn serve(
         spawn_playback_scheduler(playback.clone(), *interval);
     }
 
+    let shutdown = tokio_util::sync::CancellationToken::new();
     let application = router(AppState {
+        shutdown: shutdown.clone(),
         catalog: catalog_service,
         sync: sync_service,
         playback: playback_runtime.map(|(service, _, _)| service),
@@ -160,6 +162,7 @@ async fn serve(
                 ()=shutdown_signal()=>false,
                 ()=reload.notified()=>true,
             };
+            shutdown.cancel();
             let _ = send.send(restart);
         })
         .await

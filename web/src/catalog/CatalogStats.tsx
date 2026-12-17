@@ -88,6 +88,9 @@ function StorageSummary() {
             <strong className="font-semibold text-slate-100">{formatBytes(capacity.availableBytes)}</strong>
             <span className={`rounded-md px-1.5 py-0.5 font-medium ${percent < 10 ? 'bg-amber-400/10 text-amber-300' : 'bg-emerald-400/10 text-emerald-300'}`}>{percent}%</span>
           </span>
+          {capacity.estimated && (
+            <span className="w-full">Estimates assume drives with the same path and capacity are shared.</span>
+          )}
           {capacity.partial && <span className="w-full text-amber-300">Some media drives could not be checked.</span>}
         </>
       ) : (

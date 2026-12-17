@@ -22,6 +22,7 @@ use crate::{
 
 #[derive(Clone)]
 pub struct AppState {
+    pub shutdown: tokio_util::sync::CancellationToken,
     pub catalog: CatalogService,
     pub sync: SyncService,
     pub playback: Option<PlaybackService>,
@@ -77,12 +78,17 @@ async fn api_not_found() -> Response {
         .into_response()
 }
 
-async fn storage(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let (capacity, remaining) = state.sync.storage().await;
-    Json(serde_json::json!({
+async fn storage(State(state): State<Arc<AppState>>) -> Result<impl IntoResponse, StatusCode> {
+    // Drop pending Arr requests and cache waiters before draining the old router.
+    let (capacity, remaining) = state
+        .shutdown
+        .run_until_cancelled(state.sync.storage())
+        .await
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(serde_json::json!({
         "capacity": capacity,
         "refreshAfterMs": remaining.as_millis().max(1),
-    }))
+    })))
 }
 
 async fn all_content(State(state): State<Arc<AppState>>) -> Response {
@@ -312,6 +318,51 @@ mod tests {
 
     use super::{AppState, router};
 
+    fn radarr(server: &MockServer) -> Instance {
+        Instance {
+            id: "radarr".to_owned(),
+            name: "Radarr".to_owned(),
+            kind: InstanceKind::Radarr,
+            base_url: Url::parse(&format!("{}/", server.uri())).expect("URL"),
+            external_url: None,
+            api_key: "secret".to_owned(),
+            config_order: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn shutdown_cancels_in_flight_storage_refresh() {
+        let server = MockServer::start().await;
+        let requests = Mock::given(wiremock::matchers::any())
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+            .expect(2)
+            .mount_as_scoped(&server)
+            .await;
+        let (mut state, pool) = minimal_state_with_pool().await;
+        state.sync = SyncService::new(
+            Arc::new(SqliteCollectionRepository::new(pool)),
+            ArrClient::new().expect("Arr client"),
+            Arc::new(vec![radarr(&server)]),
+            Duration::from_secs(300),
+            None,
+        );
+        let shutdown = state.shutdown.clone();
+        let request = Request::get("/api/v1/storage")
+            .body(Body::empty())
+            .expect("request");
+        let response = tokio::spawn(router(state).oneshot(request));
+        tokio::time::timeout(Duration::from_secs(2), async {
+            requests.wait_until_satisfied().await;
+            shutdown.cancel();
+            assert_eq!(
+                response.await.expect("task").expect("response").status(),
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        })
+        .await
+        .expect("shutdown should not wait for Arr");
+    }
+
     #[tokio::test]
     async fn sync_endpoints_report_conflicts_and_populate_content() {
         let server = MockServer::start().await;
@@ -330,15 +381,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let instance = Instance {
-            id: "radarr".to_owned(),
-            name: "Radarr".to_owned(),
-            kind: InstanceKind::Radarr,
-            base_url: Url::parse(&format!("{}/", server.uri())).expect("URL"),
-            external_url: None,
-            api_key: "secret".to_owned(),
-            config_order: 0,
-        };
+        let instance = radarr(&server);
         let pool = database::test_pool().await;
         let collection_repository = Arc::new(SqliteCollectionRepository::new(pool.clone()));
         collection_repository
@@ -349,6 +392,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let application = router(AppState {
+            shutdown: Default::default(),
             refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
@@ -495,6 +539,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let disabled = router(AppState {
+            shutdown: Default::default(),
             refetch: None,
             catalog: CatalogService::new(Arc::clone(&catalog_port)),
             sync: SyncService::new(
@@ -548,6 +593,7 @@ mod tests {
             .expect("reconcile playback");
         let playback_port: Arc<dyn PlaybackRepository> = playback_repository;
         let enabled = router(AppState {
+            shutdown: Default::default(),
             refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
@@ -645,6 +691,7 @@ mod tests {
         let catalog_port: Arc<dyn CatalogRepository> =
             Arc::new(SqliteCatalogRepository::new(pool.clone()));
         let state = AppState {
+            shutdown: Default::default(),
             refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(
@@ -796,6 +843,7 @@ mod tests {
             },
         ]);
         let app = router(AppState {
+            shutdown: Default::default(),
             refetch: None,
             catalog: CatalogService::new(catalog_port),
             sync: SyncService::new(

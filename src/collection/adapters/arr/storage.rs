@@ -27,6 +27,7 @@ pub struct Storage {
     total_bytes: u64,
     available_bytes: u64,
     partial: bool,
+    estimated: bool,
 }
 
 impl ArrClient {
@@ -49,9 +50,13 @@ impl ArrClient {
             .buffer_unordered(4);
         let mut drives = HashMap::new();
         let mut storage = Storage::default();
+        let mut sources = 0;
         while let Some((instance, result)) = reports.next().await {
             match result {
                 Ok((roots, disks)) => {
+                    if !roots.is_empty() {
+                        sources += 1;
+                    }
                     storage.partial |= !merge_drives(&mut drives, roots, disks);
                 }
                 Err(error) => {
@@ -60,6 +65,7 @@ impl ArrClient {
                 }
             }
         }
+        storage.estimated = sources > 1;
         for ((_, total), free) in drives {
             storage.total_bytes += total;
             storage.available_bytes += free;

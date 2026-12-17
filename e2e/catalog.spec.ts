@@ -9,6 +9,7 @@ test('filter, sort and reset a phone-sized catalog', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('Total storage')).toContainText('8 TiB')
   await expect(page.getByText('Available', { exact: false }).filter({ hasText: '2 TiB' })).toContainText('25%')
+  await expect(page.getByText(/Estimates assume/)).toBeVisible()
   await expect(page.getByText('Some media drives', { exact: false })).toHaveCount(0)
   await page.getByRole('button', { name: 'Movies' }).click()
   await expect(page.getByText('1 result', { exact: true })).toBeVisible()
@@ -30,13 +31,14 @@ test('filter, sort and reset a phone-sized catalog', async ({ page }) => {
 test('refreshes storage separately and recovers from unavailable drives', async ({ page }) => {
   let available = false
   await page.route('**/api/v1/storage', route => route.fulfill({ json: {
-    capacity: { totalBytes: available ? 1024 : 0, availableBytes: 0, partial: !available },
+    capacity: { totalBytes: available ? 1024 : 0, availableBytes: 0, partial: !available, estimated: false },
     refreshAfterMs: 250,
   } }))
   await page.goto('/')
   await expect(page.getByText('Storage unavailable')).toBeVisible()
   available = true
   await expect(page.getByText('Total storage')).toContainText('1 KiB')
+  await expect(page.getByText(/Estimates assume/)).toHaveCount(0)
   await expect(page.getByText(/Available.*0 B/)).toContainText('0%')
 })
 

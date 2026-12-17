@@ -351,8 +351,9 @@ The **Library size** card shows the size of catalog items and the total and
 available space on the drives containing your Radarr, Sonarr and Lidarr root
 folders. No local media mounts are required. Each folder uses the most specific
 matching mount reported by its service. Drives with the same mount path and
-capacity count once. If a shared drive has different paths across services,
-it can be counted more than once. Partial readings are flagged.
+capacity count once. Totals across services are estimates. Distinct drives
+with matching paths and capacities can count as one, while a shared drive
+with different paths can count more than once. Partial readings are flagged.
 
 The catalog checks storage every five minutes while visible. Open **Settings →
 Library sync → Storage refresh interval** or set `storage_interval_seconds`

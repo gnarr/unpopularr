@@ -17,7 +17,7 @@ import type { InstanceLink } from './types'
 const POLL_INTERVAL_MS = 2000
 
 interface StorageReport {
-  capacity: { totalBytes: number; availableBytes: number; partial: boolean }
+  capacity: { totalBytes: number; availableBytes: number; partial: boolean; estimated: boolean }
   refreshAfterMs: number
 }
 
