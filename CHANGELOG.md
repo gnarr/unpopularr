@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.21.0](https://github.com/gnarr/unpopularr/compare/56fb87a547285960a41d4b7b734bdbe8152eeeae..0.21.0) - 2026-12-17
+#### Features
+- (**catalog**) adjust reclaim scores with refetch availability (#82) - ([3d6be1f](https://github.com/gnarr/unpopularr/commit/3d6be1fcd35b8781c6e2c48095cd7c3c5c1477d6)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency lucide-react to v1.94.0 (#81) - ([56fb87a](https://github.com/gnarr/unpopularr/commit/56fb87a547285960a41d4b7b734bdbe8152eeeae)) - renovate[bot]
+
+- - -
+
 ## [0.20.1](https://github.com/gnarr/unpopularr/compare/21f9e013e9be1f82db1d58aa5d22cfb410b81ebd..0.20.1) - 2026-12-17
 #### Bug Fixes
 - (**storage**) count shared media pools once across bind mounts (#80) - ([21f9e01](https://github.com/gnarr/unpopularr/commit/21f9e013e9be1f82db1d58aa5d22cfb410b81ebd)) - Gunnar Cortes
