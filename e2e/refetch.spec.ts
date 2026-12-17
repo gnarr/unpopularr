@@ -63,6 +63,31 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
   await expect(page.getByText('1 rated · 2 unrated · 1 failed')).toBeVisible()
 })
 
+test('refreshes Reclaim on the first unknown Refetch score and skips unchanged polls', async ({ page }) => {
+  await page.clock.install()
+  let reads = 0
+  await page.route('**/api/v1/movies/550', async (route) => {
+    reads += 1
+    const response = await route.fetch()
+    const movie = await response.json()
+    await route.fulfill({ json: { ...movie, reclaimScore: reads === 1 ? 17 : 64 } })
+  })
+  let queued = 0
+  await page.route('**/api/v1/refetch/movie/550', (route) =>
+    route.fulfill({ json: {
+      summary: { score: null, scoredAt: null, covered: 0, total: 1, failures: 0 },
+      queued, children: {},
+    } }),
+  )
+
+  await page.goto('/movies/550')
+  await expect(page.getByText('64 / 100', { exact: true })).toBeVisible()
+  queued = 1
+  await page.clock.fastForward(30_000)
+  await expect(page.getByRole('button', { name: 'Refetch score queued' })).toBeDisabled()
+  expect(reads).toBe(2)
+})
+
 test('queues a Refetch calculation from a detail page and updates the button when it finishes', async ({ page }) => {
   let queued = 0
   let score: number | null = null

@@ -60,11 +60,10 @@ function detailsPath(kind: ContentType, id: number | string) {
 // Refetch polls independently of the cached catalog and detail responses.
 function useRefreshReclaim(value: unknown, kind?: ContentType, id?: number | string) {
   const client = useQueryClient()
-  const previous = useRef(value)
+  const previous = useRef<unknown>(undefined)
   useEffect(() => {
-    const changed = previous.current !== undefined && previous.current !== value
+    if (value === undefined || previous.current === value) return
     previous.current = value
-    if (!changed) return
     void client.invalidateQueries({ queryKey: queryKeys.content })
     if (kind) void client.invalidateQueries({ queryKey: [kind, id] })
   }, [client, value, kind, id])
