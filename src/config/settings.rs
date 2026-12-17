@@ -461,6 +461,9 @@ api_key="private-indexers"
     fn validates_schedules_and_optional_sections_before_save() -> Result<()> {
         let original = sample()?;
         let mut draft = original.public();
+        draft.config.sync.storage_interval_seconds = 0;
+        assert!(draft.prepare(&original).is_err());
+        let mut draft = original.public();
         draft.config.sync.interval_seconds = 0;
         assert!(draft.prepare(&original).is_err());
         let mut draft = original.public();

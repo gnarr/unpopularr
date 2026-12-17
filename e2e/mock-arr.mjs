@@ -115,6 +115,15 @@ createServer((req, res) => {
     const version = ['sonarr', 'radarr'].includes(status[1]) ? '3' : '1'
     if (status[2] === version) return respond({ appName: status[1] })
   }
+  if (/^\/((sonarr|radarr)\/api\/v3|lidarr\/api\/v1)\/rootfolder$/.test(url.pathname)) {
+    return respond([{ path: '/data/media/' + url.pathname.split('/')[1] }])
+  }
+  if (/^\/((sonarr|radarr)\/api\/v3|lidarr\/api\/v1)\/diskspace$/.test(url.pathname)) {
+    return respond([
+      { path: '/', totalSpace: 2 ** 36, freeSpace: 2 ** 35 },
+      { path: '/data', totalSpace: 8 * 2 ** 40, freeSpace: 2 * 2 ** 40 },
+    ])
+  }
   if (url.pathname === '/sonarr/api/v3/series') return respond(series)
   if (url.pathname === '/sonarr/api/v3/episode') {
     return respond(url.searchParams.get('seriesId') === '9' ? episodes : [])

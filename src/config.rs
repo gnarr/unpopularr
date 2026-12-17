@@ -45,6 +45,7 @@ pub struct DatabaseConfig {
 
 #[derive(Debug)]
 pub struct SyncConfig {
+    pub storage_interval: Duration,
     pub interval: Duration,
     pub run_on_startup: bool,
 }
@@ -166,6 +167,7 @@ struct RawDatabaseConfig {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 struct RawSyncConfig {
+    storage_interval_seconds: u64,
     interval_seconds: u64,
     run_on_startup: bool,
 }
@@ -174,6 +176,7 @@ impl Default for RawSyncConfig {
     fn default() -> Self {
         Self {
             interval_seconds: DEFAULT_SYNC_INTERVAL_SECONDS,
+            storage_interval_seconds: 300,
             run_on_startup: true,
         }
     }
@@ -258,6 +261,10 @@ impl RawConfig {
             bail!("sync.interval_seconds must be greater than zero");
         }
 
+        if !(1..=86_400).contains(&self.sync.storage_interval_seconds) {
+            bail!("sync.storage_interval_seconds must be between 1 and 86400");
+        }
+
         let bind = self
             .server
             .bind
@@ -314,6 +321,7 @@ impl RawConfig {
             },
             sync: SyncConfig {
                 interval: Duration::from_secs(self.sync.interval_seconds),
+                storage_interval: Duration::from_secs(self.sync.storage_interval_seconds),
                 run_on_startup: self.sync.run_on_startup,
             },
             instances,
@@ -538,6 +546,7 @@ api_key_env = "UNPOPULARR_TEST_NORMALIZE_RADARR_KEY"
         );
         assert!(config.instances[0].external_url.is_none());
         assert_eq!(config.sync.interval.as_secs(), 21_600);
+        assert_eq!(config.sync.storage_interval.as_secs(), 300);
         assert!(config.sync.run_on_startup);
         assert!(config.playback.is_none());
     }

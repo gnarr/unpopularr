@@ -26,7 +26,7 @@ export interface Settings {
     server: { bind: string }
     database: { path: string }
     instances: Library[]
-    sync: Schedule
+    sync: Schedule & { storage_interval_seconds: number }
     playback: (Service & Schedule & { provider: 'tautulli' }) | null
     refetch: {
       search_interval_seconds: number

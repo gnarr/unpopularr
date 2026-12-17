@@ -166,6 +166,8 @@ export function SettingsView() {
           </Section>
           <Section index={1}>
             <ScheduleFields value={sync} update={patch => update({ sync: { ...sync, ...patch } })} />
+            <Interval label="Storage refresh interval" hint="Check available space while the catalog is open. Defaults to 300 seconds (5 minutes)."
+              value={sync.storage_interval_seconds} change={storage_interval_seconds => update({ sync: { ...sync, storage_interval_seconds } })} />
           </Section>
           <Section index={2}>
             <Toggle label="Connect Tautulli" hint="Import Plex watch history for popularity and reclaim scores. Disconnecting removes imported playback data."

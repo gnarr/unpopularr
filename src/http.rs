@@ -38,6 +38,7 @@ pub fn router(state: AppState) -> Router {
             get(|| async { Json(serde_json::json!({ "version": env!("CARGO_PKG_VERSION") })) }),
         )
         .route("/v1/content", get(all_content))
+        .route("/v1/storage", get(storage))
         .route("/v1/instances", get(instances))
         .route("/v1/series/{tvdb_id}", get(series_details))
         .route("/v1/movies/{tmdb_id}", get(movie_details))
@@ -74,6 +75,14 @@ async fn api_not_found() -> Response {
         Json(ErrorResponse { error: "not found" }),
     )
         .into_response()
+}
+
+async fn storage(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let (capacity, remaining) = state.sync.storage().await;
+    Json(serde_json::json!({
+        "capacity": capacity,
+        "refreshAfterMs": remaining.as_millis().max(1),
+    }))
 }
 
 async fn all_content(State(state): State<Arc<AppState>>) -> Response {
@@ -346,6 +355,7 @@ mod tests {
                 collection_port,
                 ArrClient::new().expect("Arr client"),
                 Arc::new(vec![instance]),
+                Duration::from_secs(300),
                 None,
             ),
             playback: None,
@@ -491,6 +501,7 @@ mod tests {
                 Arc::clone(&collection_port),
                 ArrClient::new().expect("Arr client"),
                 Arc::new(Vec::new()),
+                Duration::from_secs(300),
                 None,
             ),
             playback: None,
@@ -543,6 +554,7 @@ mod tests {
                 collection_port,
                 ArrClient::new().expect("Arr client"),
                 Arc::new(Vec::new()),
+                Duration::from_secs(300),
                 None,
             ),
             playback: Some(PlaybackService::new(
@@ -639,6 +651,7 @@ mod tests {
                 collection_port,
                 ArrClient::new().expect("Arr client"),
                 Arc::new(Vec::new()),
+                Duration::from_secs(300),
                 None,
             ),
             playback: None,
@@ -789,6 +802,7 @@ mod tests {
                 collection_port,
                 ArrClient::new().expect("Arr client"),
                 Arc::clone(&instances),
+                Duration::from_secs(300),
                 None,
             ),
             playback: None,

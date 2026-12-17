@@ -22,6 +22,9 @@ use crate::{
     instances::{Instance, InstanceKind},
 };
 
+mod storage;
+pub use storage::Storage;
+
 const MAX_CONCURRENT_EPISODE_REQUESTS: usize = 8;
 
 /// `DownloadFolderImported` in both Sonarr's and Radarr's history event enums.

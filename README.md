@@ -345,6 +345,20 @@ The **Settings** page manages service connections, sync schedules, Refetch,
 media paths and server options. It requires the settings token and an online
 connection. Other pages rely on the network protections described above.
 
+### Catalog storage
+
+The **Library size** card shows the size of catalog items and the total and
+available space on the drives containing your Radarr, Sonarr and Lidarr root
+folders. No local media mounts are required. Each folder uses the most specific
+matching mount reported by its service. Drives with the same mount path and
+capacity count once. If a shared drive has different paths across services,
+it can be counted more than once. Partial readings are flagged.
+
+The catalog checks storage every five minutes while visible. Open **Settings →
+Library sync → Storage refresh interval** or set `storage_interval_seconds`
+under `[sync]` in TOML (1–86400 seconds). The server shares readings across
+clients. This interval is independent of library imports.
+
 ### Install and browse offline
 
 Open the app over HTTPS or on localhost. Use **Install app** when the browser

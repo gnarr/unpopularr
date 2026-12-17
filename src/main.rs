@@ -97,6 +97,7 @@ async fn serve(
         collection_repository,
         ArrClient::new()?,
         Arc::clone(&instances),
+        config.sync.storage_interval,
         config
             .media_probe
             .map(|probe| Arc::new(FileProbe::new(probe))),

@@ -10,11 +10,29 @@ import {
   getSeries,
   getSyncStatus,
 } from './client'
-import { ApiError } from './http'
+import { ApiError, request } from './http'
 import { queryKeys } from './queryKeys'
 import type { InstanceLink } from './types'
 
 const POLL_INTERVAL_MS = 2000
+
+interface StorageReport {
+  capacity: { totalBytes: number; availableBytes: number; partial: boolean }
+  refreshAfterMs: number
+}
+
+export function useStorage() {
+  return useQuery({
+    queryKey: queryKeys.storage,
+    queryFn: () => request<StorageReport>('/api/v1/storage'),
+    networkMode: 'online',
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: query => query.state.status === 'error'
+      ? 60_000
+      : query.state.data?.refreshAfterMs ?? false,
+  })
+}
 
 export function useContent() {
   return useQuery({
