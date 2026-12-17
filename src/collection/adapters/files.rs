@@ -167,15 +167,21 @@ impl FileProbe {
     /// Rewrites an *arr instance's path into this process's view of the
     /// filesystem. Uses component-wise `strip_prefix`, so a rule for `/data`
     /// cannot rewrite `/database/movie.mkv`.
+    pub(crate) fn mapped_path(&self, path: &Path) -> Option<PathBuf> {
+        self.mappings.iter().find_map(|mapping| {
+            path.strip_prefix(&mapping.from)
+                .ok()
+                .map(|rest| mapping.to.join(rest))
+        })
+    }
+
     fn map_path(&self, raw: Option<&str>, stats: &mut ProbeStats) -> Option<PathBuf> {
         let raw = raw.map(str::trim).filter(|raw| !raw.is_empty())?;
         stats.candidates += 1;
 
         let path = Path::new(raw);
-        for mapping in &self.mappings {
-            if let Ok(rest) = path.strip_prefix(&mapping.from) {
-                return Some(mapping.to.join(rest));
-            }
+        if let Some(mapped) = self.mapped_path(path) {
+            return Some(mapped);
         }
 
         // No rule matched. Passing the path through unchanged is correct when
