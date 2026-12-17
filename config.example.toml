@@ -6,6 +6,8 @@ bind = "127.0.0.1:3000"
 path = "data/unpopularr.db"
 
 [sync]
+# Refresh storage capacity independently of library imports (5 minutes).
+storage_interval_seconds = 300
 interval_seconds = 21600
 run_on_startup = true
 

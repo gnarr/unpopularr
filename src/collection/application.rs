@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result};
 use chrono::Utc;
@@ -11,7 +14,10 @@ use crate::{
     instances::Instance,
 };
 
-use super::adapters::{arr::ArrClient, files::FileProbe};
+use super::adapters::{
+    arr::{ArrClient, Storage},
+    files::FileProbe,
+};
 
 const MAX_CONCURRENT_INSTANCE_SYNCS: usize = 4;
 
@@ -23,6 +29,8 @@ pub struct SyncService {
     /// Present only when `[media_probe]` is configured.
     probe: Option<Arc<FileProbe>>,
     sync_lock: Arc<Mutex<()>>,
+    storage_interval: Duration,
+    storage_cache: Arc<Mutex<Option<(Instant, Storage)>>>,
 }
 
 pub enum StartSync {
@@ -35,6 +43,7 @@ impl SyncService {
         repository: Arc<dyn CollectionRepository>,
         client: ArrClient,
         instances: Arc<Vec<Instance>>,
+        storage_interval: Duration,
         probe: Option<Arc<FileProbe>>,
     ) -> Self {
         Self {
@@ -46,8 +55,23 @@ impl SyncService {
             },
             instances,
             probe,
+            storage_interval,
+            storage_cache: Arc::default(),
             sync_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    pub async fn storage(&self) -> (Storage, Duration) {
+        // Share a single refresh across tabs and concurrent catalog requests.
+        let mut cache = self.storage_cache.lock().await;
+        if let Some((sampled, storage)) = *cache
+            && let Some(remaining) = self.storage_interval.checked_sub(sampled.elapsed())
+        {
+            return (storage, remaining);
+        }
+        let storage = self.client.storage(&self.instances).await;
+        *cache = Some((Instant::now(), storage));
+        (storage, self.storage_interval)
     }
 
     pub async fn start(&self, trigger: SyncTrigger) -> Result<StartSync> {

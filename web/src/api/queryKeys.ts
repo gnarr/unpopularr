@@ -1,4 +1,5 @@
 export const queryKeys = {
+  storage: ['storage'] as const,
   content: ['content'] as const,
   instances: ['instances'] as const,
   // The `*All` keys are prefixes that invalidate every cached detail at once.
