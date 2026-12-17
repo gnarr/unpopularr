@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.20.0](https://github.com/gnarr/unpopularr/compare/941f654cf0f1d6140d428d0b5017ad3608e48c51..0.20.0) - 2026-12-17
+#### Features
+- (**catalog**) show total and available media storage (#78) - ([0fadc46](https://github.com/gnarr/unpopularr/commit/0fadc460b96ad392848075fdebb718b5104c6da1)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency react-router to v8.5.5 (#77) - ([941f654](https://github.com/gnarr/unpopularr/commit/941f654cf0f1d6140d428d0b5017ad3608e48c51)) - renovate[bot]
+
+- - -
+
 ## [0.19.1](https://github.com/gnarr/unpopularr/compare/47fbe7f3277fd4c578d35046112dd4226f7ec96a..0.19.1) - 2026-12-17
 #### Bug Fixes
 - (**pwa**) make the install prompt compact and dismissible (#76) - ([47fbe7f](https://github.com/gnarr/unpopularr/commit/47fbe7f3277fd4c578d35046112dd4226f7ec96a)) - Gunnar Cortes
