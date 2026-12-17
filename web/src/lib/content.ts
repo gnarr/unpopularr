@@ -69,7 +69,9 @@ export const POPULARITY_HINT =
 // Mirrors the README's "Reclaim score" section.
 export const RECLAIM_HINT =
   'How attractive this is to remove to reclaim disk space, 0–100. High scores mean it is ' +
-  'large, old, idle and unpopular. Recently played or newly added media is protected.'
+  'large, old, idle and unpopular. Recently played or newly added media is protected. ' +
+  'When Refetch is enabled, a score of 0 keeps 20% of the base Reclaim score, ' +
+  '100 keeps 100%, and unknown keeps 75%.'
 
 export function playbackAvailable(items: ContentItem[]): boolean {
   return items.some((item) => item.playback !== null)

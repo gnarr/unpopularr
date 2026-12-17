@@ -129,7 +129,10 @@ impl RefetchWorker {
                 .all_content()
                 .await?
                 .into_iter()
-                .map(inventory::reclaim)
+                .map(|mut item| {
+                    let (parent, score) = inventory::reclaim(&mut item);
+                    (parent, *score)
+                })
                 .collect();
             let Some(id) = self.repository.choose(&targets, &reclaim, now).await? else {
                 return Ok(TICK);

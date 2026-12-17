@@ -54,11 +54,38 @@ fn days_before(today: NaiveDate, at: DateTime<Utc>) -> f64 {
     (today - at.date_naive()).num_days().max(0) as f64
 }
 
+/// Applied only when Refetch is enabled. Missing evidence is less protective
+/// than a successful search that found no suitable releases.
+pub(crate) fn adjusted_reclaim(base: u8, refetch: Option<u8>) -> u8 {
+    const MIN_FACTOR: f64 = 0.2;
+    const UNKNOWN_FACTOR: f64 = 0.75;
+    let factor = refetch.map_or(UNKNOWN_FACTOR, |score| {
+        MIN_FACTOR + (1.0 - MIN_FACTOR) * f64::from(score) / 100.0
+    });
+    (f64::from(base) * factor).round() as u8
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::{DateTime, Days, NaiveDate, Utc};
 
     use super::{PlaybackMetrics, reclaim_score};
+
+    #[test]
+    fn refetch_protects_hard_to_replace_media() {
+        for (refetch, expected) in [
+            (Some(100), 85),
+            (Some(90), 78),
+            (Some(75), 68),
+            (Some(50), 51),
+            (Some(25), 34),
+            (Some(0), 17),
+            (None, 64),
+        ] {
+            assert_eq!(super::adjusted_reclaim(85, refetch), expected);
+            assert_eq!(super::adjusted_reclaim(0, refetch), 0);
+        }
+    }
 
     const GIB: i64 = 1 << 30;
 

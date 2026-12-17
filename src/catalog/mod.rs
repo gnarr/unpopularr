@@ -4,6 +4,7 @@ mod domain;
 mod popularity;
 mod ports;
 mod reclaim;
+pub(crate) use reclaim::adjusted_reclaim;
 
 pub use application::CatalogService;
 pub use domain::{

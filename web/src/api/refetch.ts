@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from './queryKeys'
 import { request } from './http'
 import type { ContentType } from './types'
 
@@ -55,16 +57,30 @@ function detailsPath(kind: ContentType, id: number | string) {
   return `/api/v1/refetch/${kind}/${encodeURIComponent(id)}`
 }
 
+// Refetch polls independently of the cached catalog and detail responses.
+function useRefreshReclaim(value: unknown, kind?: ContentType, id?: number | string) {
+  const client = useQueryClient()
+  const previous = useRef<unknown>(undefined)
+  useEffect(() => {
+    if (value === undefined || previous.current === value) return
+    previous.current = value
+    void client.invalidateQueries({ queryKey: queryKeys.content })
+    if (kind) void client.invalidateQueries({ queryKey: [kind, id] })
+  }, [client, value, kind, id])
+}
+
 export function useRefetchOverview() {
-  return useQuery({
+  const overview = useQuery({
     queryKey: ['refetch', 'overview'],
     queryFn: () => request<{ items: Record<string, RefetchSummary> }>('/api/v1/refetch'),
     refetchInterval: (query) => query.state.data ? SCORE_POLL_INTERVAL : false,
   })
+  useRefreshReclaim(overview.data?.items)
+  return overview
 }
 
 export function useRefetchDetails(kind: ContentType, id: number | string) {
-  return useQuery({
+  const details = useQuery({
     queryKey: detailsKey(kind, id),
     queryFn: () => request<RefetchDetails>(detailsPath(kind, id)),
     refetchInterval: (query) => {
@@ -72,6 +88,8 @@ export function useRefetchDetails(kind: ContentType, id: number | string) {
       return details ? (details.queued > 0 ? 5_000 : SCORE_POLL_INTERVAL) : false
     },
   })
+  useRefreshReclaim(details.data?.summary.score, kind, id)
+  return details
 }
 
 export function useQueueRefetch(kind: ContentType, id: number | string) {

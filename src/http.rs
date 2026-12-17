@@ -12,7 +12,7 @@ use tower_http::trace::TraceLayer;
 use tracing::error;
 
 use crate::{
-    catalog::CatalogService,
+    catalog::{CatalogService, adjusted_reclaim},
     collection::{StartSync, SyncService, SyncTrigger},
     instances::{Instance, InstanceKind},
     playback::{PlaybackService, PlaybackSyncTrigger, StartPlaybackSync},
@@ -93,7 +93,19 @@ async fn storage(State(state): State<Arc<AppState>>) -> Result<impl IntoResponse
 
 async fn all_content(State(state): State<Arc<AppState>>) -> Response {
     match state.catalog.all_content().await {
-        Ok(content) => Json(content).into_response(),
+        Ok(mut content) => {
+            if let Some(refetch) = &state.refetch {
+                let overview = match refetch.overview().await {
+                    Ok(overview) => overview,
+                    Err(error) => return internal_error(error),
+                };
+                for item in &mut content {
+                    let (parent, score) = crate::refetch::reclaim(item);
+                    *score = score.map(|base| adjusted_reclaim(base, overview.score(&parent)));
+                }
+            }
+            Json(content).into_response()
+        }
         Err(error) => internal_error(error),
     }
 }
@@ -184,20 +196,45 @@ async fn instances(State(state): State<Arc<AppState>>) -> Response {
     Json(links).into_response()
 }
 
-async fn series_details(State(state): State<Arc<AppState>>, Path(tvdb_id): Path<i64>) -> Response {
-    match state.catalog.series_details(tvdb_id).await {
-        Ok(Some(details)) => Json(details).into_response(),
-        Ok(None) => api_not_found().await,
-        Err(error) => internal_error(error),
+async fn detail_response<T: Serialize>(
+    state: &AppState,
+    result: anyhow::Result<Option<T>>,
+    parent: String,
+    reclaim: impl FnOnce(&mut T) -> &mut Option<u8>,
+) -> Response {
+    let mut details = match result {
+        Ok(Some(details)) => details,
+        Ok(None) => return api_not_found().await,
+        Err(error) => return internal_error(error),
+    };
+    let score = reclaim(&mut details);
+    if let (Some(refetch), Some(base)) = (&state.refetch, *score) {
+        match refetch.overview_for(Some(&parent)).await {
+            Ok(overview) => *score = Some(adjusted_reclaim(base, overview.score(&parent))),
+            Err(error) => return internal_error(error),
+        }
     }
+    Json(details).into_response()
+}
+
+async fn series_details(State(state): State<Arc<AppState>>, Path(tvdb_id): Path<i64>) -> Response {
+    detail_response(
+        &state,
+        state.catalog.series_details(tvdb_id).await,
+        format!("series:{tvdb_id}"),
+        |details| &mut details.reclaim_score,
+    )
+    .await
 }
 
 async fn movie_details(State(state): State<Arc<AppState>>, Path(tmdb_id): Path<i64>) -> Response {
-    match state.catalog.movie_details(tmdb_id).await {
-        Ok(Some(details)) => Json(details).into_response(),
-        Ok(None) => api_not_found().await,
-        Err(error) => internal_error(error),
-    }
+    detail_response(
+        &state,
+        state.catalog.movie_details(tmdb_id).await,
+        format!("movie:{tmdb_id}"),
+        |details| &mut details.reclaim_score,
+    )
+    .await
 }
 
 async fn artist_details(
@@ -207,11 +244,13 @@ async fn artist_details(
     // Stored IDs are lowercased by the Lidarr sync; normalize the URL form so
     // hand-typed uppercase MBIDs still resolve.
     let musicbrainz_id = musicbrainz_id.to_ascii_lowercase();
-    match state.catalog.artist_details(&musicbrainz_id).await {
-        Ok(Some(details)) => Json(details).into_response(),
-        Ok(None) => api_not_found().await,
-        Err(error) => internal_error(error),
-    }
+    detail_response(
+        &state,
+        state.catalog.artist_details(&musicbrainz_id).await,
+        format!("artist:{musicbrainz_id}"),
+        |details| &mut details.reclaim_score,
+    )
+    .await
 }
 
 async fn start_sync(State(state): State<Arc<AppState>>) -> Response {
@@ -707,6 +746,16 @@ mod tests {
         (state, pool)
     }
 
+    fn refetch_config() -> crate::config::RefetchConfig {
+        crate::config::RefetchConfig {
+            search_interval: Duration::from_secs(300),
+            retry_interval: Duration::from_secs(3600),
+            metadata_interval: Duration::from_secs(21600),
+            prowlarr: Vec::new(),
+            usenet_groups: Default::default(),
+        }
+    }
+
     #[tokio::test]
     async fn refetch_calculation_endpoint_queues_owned_targets() {
         let (mut state, pool) = minimal_state_with_pool().await;
@@ -718,13 +767,7 @@ mod tests {
         .execute(&pool)
         .await
         .expect("seed movie");
-        let config = crate::config::RefetchConfig {
-            search_interval: Duration::from_secs(300),
-            retry_interval: Duration::from_secs(3600),
-            metadata_interval: Duration::from_secs(21600),
-            prowlarr: Vec::new(),
-            usenet_groups: Default::default(),
-        };
+        let config = refetch_config();
         let request = |method: &str, id| {
             Request::builder()
                 .method(method)
@@ -1143,7 +1186,8 @@ mod tests {
 
     #[tokio::test]
     async fn scores_are_consistent_across_catalog_and_details() {
-        let (app, pool) = minimal_app_with_pool().await;
+        let (mut state, pool) = minimal_state_with_pool().await;
+        let app = router(state.clone());
         insert_instances(&pool, "radarr").await;
         // 50 GiB, in the library for exactly two maturity half-lives.
         for sql in [
@@ -1175,8 +1219,8 @@ mod tests {
             ("series", "55", "/api/v1/series/55"),
             ("artist", "artist-1", "/api/v1/artists/artist-1"),
         ];
-        let scores = || async {
-            let (_, content) = get_json(&app, "/api/v1/content").await;
+        let scores = async |app: &axum::Router| {
+            let (_, content) = get_json(app, "/api/v1/content").await;
             let mut scores = Vec::new();
             for (content_type, _, detail_uri) in items {
                 let listed = content
@@ -1185,7 +1229,7 @@ mod tests {
                     .iter()
                     .find(|item| item["contentType"] == content_type)
                     .expect("listed item");
-                let (_, details) = get_json(&app, detail_uri).await;
+                let (_, details) = get_json(app, detail_uri).await;
                 let score = |item: &Value| {
                     (
                         item["popularityScore"].clone(),
@@ -1201,12 +1245,12 @@ mod tests {
         // Unavailable playback is null, never zero: first with no source,
         // then with a source that has not completed a sync.
         let unavailable = (Value::Null, Value::Null);
-        assert!(scores().await.iter().all(|score| *score == unavailable));
+        assert!(scores(&app).await.iter().all(|score| *score == unavailable));
         sqlx::query("INSERT INTO playback_sources (id, provider) VALUES ('plex', 'tautulli')")
             .execute(&pool)
             .await
             .expect("insert playback source");
-        assert!(scores().await.iter().all(|score| *score == unavailable));
+        assert!(scores(&app).await.iter().all(|score| *score == unavailable));
 
         sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ?")
             .bind(chrono::Utc::now())
@@ -1215,11 +1259,34 @@ mod tests {
             .expect("mark playback synced");
         // Never played: 100 · (1 − 2^(−360/180)) · 50/55 = 68.18.
         assert!(
-            scores()
+            scores(&app)
                 .await
                 .iter()
                 .all(|score| *score == (serde_json::json!(0), serde_json::json!(68)))
         );
+
+        let refetch = super::RefetchRepository::new(pool.clone(), &refetch_config(), &[]);
+        let coverage = refetch
+            .coverage_key("movie:42")
+            .await
+            .expect("movie coverage");
+        state.refetch = Some(refetch);
+        let enabled = router(state);
+        // Pending or missing ownership coverage keeps 75% of the base score.
+        assert!(scores(&enabled).await.iter().all(|score| score.1 == 51));
+
+        sqlx::query(
+            "INSERT INTO refetch_scores(target_id, coverage_key, score, scored_at, evidence)
+             VALUES ('movie:42', ?, 0, 1000, '[]')",
+        )
+        .bind(coverage)
+        .execute(&pool)
+        .await
+        .expect("save zero refetch score");
+        let adjusted = scores(&enabled).await;
+        assert_eq!(adjusted[0].1, 14);
+        assert_eq!(adjusted[1].1, 51);
+        assert_eq!(adjusted[2].1, 51);
 
         // Today plus exactly one half-life ago weigh 1 + 0.5:
         // 100 · (1 − e^(−1.5/5)) = 25.92.
@@ -1262,7 +1329,7 @@ mod tests {
         }
         // Played today, so nothing is worth reclaiming.
         assert!(
-            scores()
+            scores(&app)
                 .await
                 .iter()
                 .all(|score| *score == (serde_json::json!(26), serde_json::json!(0)))
