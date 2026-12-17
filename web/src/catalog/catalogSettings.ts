@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SortingState } from '@tanstack/react-table'
+import { safeGet, safeSet } from '../lib/storage'
 import type { ContentType } from '../api/types'
 
 // The catalog's remembered UI state, in a JSON-serializable shape (arrays, not
@@ -101,24 +102,6 @@ export function parseCatalogSettings(raw: string | null): CatalogSettings {
 
 export function serializeCatalogSettings(settings: CatalogSettings): string {
   return JSON.stringify(settings)
-}
-
-function safeGet(key: string): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-function safeSet(key: string, value: string): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(key, value)
-  } catch {
-    // Storage disabled or over quota — degrade to in-memory state.
-  }
 }
 
 // Remembers the catalog's filter/search/sort state in localStorage. Returns the
