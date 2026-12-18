@@ -24,7 +24,7 @@ const MAX_CONCURRENT_INSTANCE_SYNCS: usize = 4;
 #[derive(Clone)]
 pub struct SyncService {
     repository: Arc<dyn CollectionRepository>,
-    client: ArrClient,
+    pub(crate) client: ArrClient,
     instances: Arc<Vec<Instance>>,
     /// Present only when `[media_probe]` is configured.
     probe: Option<Arc<FileProbe>>,
@@ -61,6 +61,10 @@ impl SyncService {
         }
     }
 
+    pub(crate) fn try_lock_library(&self) -> Option<OwnedMutexGuard<()>> {
+        Arc::clone(&self.sync_lock).try_lock_owned().ok()
+    }
+
     pub async fn storage(&self) -> (Storage, Duration) {
         // Share a single refresh across tabs and concurrent catalog requests.
         let mut cache = self.storage_cache.lock().await;
@@ -78,7 +82,7 @@ impl SyncService {
     }
 
     pub async fn start(&self, trigger: SyncTrigger) -> Result<StartSync> {
-        let Ok(guard) = Arc::clone(&self.sync_lock).try_lock_owned() else {
+        let Some(guard) = self.try_lock_library() else {
             return Ok(StartSync::AlreadyRunning(
                 self.repository.active_or_latest_sync().await?,
             ));

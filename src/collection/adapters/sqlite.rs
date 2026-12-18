@@ -552,6 +552,7 @@ mod tests {
             base_url: Url::parse("http://localhost/").expect("URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_season_deletion: false,
             config_order: 0,
         }
     }

@@ -22,6 +22,7 @@ use crate::{
     instances::{Instance, InstanceKind},
 };
 
+pub(crate) mod cleanup;
 mod storage;
 pub use storage::Storage;
 
@@ -549,6 +550,7 @@ mod tests {
             base_url: Url::parse(&format!("{}{path}/", server.uri())).expect("base URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_season_deletion: false,
             config_order: 0,
         }
     }

@@ -73,6 +73,8 @@ api_key_env = "RADARR_4K_API_KEY"
 id = "sonarr-hd"
 name = "Sonarr HD"
 kind = "sonarr"
+# Anyone with access to Unpopularr can delete season files when enabled.
+allow_season_deletion = false
 base_url = "http://sonarr:8989"
 # Optional. Browser-facing URL used for the "open in Sonarr" deep links on the
 # catalog and detail pages. Set this when base_url is only reachable internally

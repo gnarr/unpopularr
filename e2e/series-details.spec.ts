@@ -71,3 +71,44 @@ test('renders the watch-time-by-episode strip', async ({ page }) => {
   const growth = strip.getByTitle(/^S01E02/)
   await expect(growth.locator('div')).toHaveClass(/bg-red-500/)
 })
+
+test.describe('season cleanup', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('season deletion requires a fresh confirmation and targets one instance', async ({ page }) => {
+    await page.route('**/api/v1/instances', async route => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.find((item: { id: string }) => item.id === 'sonarr-hd').allowSeasonDeletion = true
+      await route.fulfill({ response, json })
+    })
+    const preview = { instance: 'sonarr-hd', tvdbId: 7777, seriesId: 9, season: 2, fileIds: [15], sizeBytes: 800 }
+    let deletions = 0
+    await page.route('**/api/v1/series/7777/seasons/2?instance=sonarr-hd', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: preview })
+      expect(route.request().method()).toBe('DELETE')
+      expect(route.request().postDataJSON()).toEqual({ confirmed: true, preview })
+      deletions++
+      await route.fulfill({ status: 204 })
+    })
+    await page.goto('/series/7777')
+    const open = page.getByTestId('season-2').getByRole('button', { name: 'Unmonitor & delete' })
+    await open.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Sonarr HD')
+    await expect(dialog).toContainText('1 file (800 B)')
+    const confirm = dialog.getByRole('button', { name: 'Unmonitor & delete' })
+    await expect(confirm).toBeDisabled()
+    await dialog.getByRole('checkbox').check()
+    await expect(confirm).toBeEnabled()
+    await dialog.getByText('Cancel').click()
+    expect(deletions).toBe(0)
+    await open.click()
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+    await expect(confirm).toBeDisabled()
+    await dialog.getByRole('checkbox').check()
+    await confirm.click()
+    await expect(page.getByText(/files deleted on Sonarr HD/)).toBeVisible()
+    expect(deletions).toBe(1)
+  })
+})
