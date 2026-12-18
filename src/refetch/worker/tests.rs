@@ -199,6 +199,7 @@ async fn assert_target_yields_after_retry_after(status: u16) {
         base_url: Url::parse(&format!("{}/", server.uri())).expect("mock origin"),
         external_url: None,
         api_key: "secret".into(),
+        allow_season_deletion: false,
         config_order: 0,
     }]);
     let config = config();
@@ -284,6 +285,7 @@ async fn resumes_sonarr_fallback_after_restart_without_bypassing_global_cooldown
         id: "arr".into(),
         kind: InstanceKind::Sonarr,
         name: "Arr".into(),
+        allow_season_deletion: false,
         config_order: 0,
         base_url: Url::parse(&format!("{}/", server.uri())).expect("mock URL"),
         api_key: "secret".into(),
@@ -451,6 +453,7 @@ async fn persists_unfinished_multi_instance_movie_and_keeps_best_copy() {
             base_url: Url::parse(&format!("{}/{instance_id}/", server.uri())).expect("mock URL"),
             external_url: None,
             api_key: "secret".into(),
+            allow_season_deletion: false,
             config_order: 0,
         });
     }

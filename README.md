@@ -145,6 +145,29 @@ It logs one line per instance per sync, and warns when no path matched a
 mapping rule or no file could be read — the usual sign of a wrong prefix or a
 missing mount.
 
+### Delete a Sonarr season
+
+Season deletion is off by default. In **Settings → Libraries**, turn on
+**Allow season deletion** for each Sonarr instance you want to use and save.
+For a new installation you can also set `allow_season_deletion = true` in
+that Sonarr `[[instances]]` entry.
+
+**Anyone with access to Unpopularr can use this action without a token.**
+Only enable it on a trusted network or behind an authenticating proxy.
+
+Open a series and choose **Unmonitor & delete** on a season. If several
+enabled instances have files, select one. Review the live file count and
+size, check the confirmation box, then confirm. Unpopularr checks the files
+again and stops if the selection changed or a file spans seasons.
+
+Sonarr unmonitors the selected season and its episodes before deleting the
+files. Other seasons keep their monitoring settings and files. After deletion,
+Unpopularr refreshes only that series on the selected instance and updates
+the open series page and catalog. If the refresh fails, run a manual sync.
+If deletion fails, the season may already be unmonitored or some files
+may be gone. Check Sonarr before retrying.
+Unpopularr needs no write access to your media.
+
 ### Popularity score
 
 With playback configured, every movie, series, and artist carries a popularity
@@ -199,7 +222,7 @@ aggregate are not counted again.
 Alongside popularity, every movie, series, and artist carries a reclaim score
 from 0 to 100. It answers "how attractive is this to delete to free disk
 space?": 0 is a poor candidate, 100 an excellent one. It is advisory only.
-Unpopularr never deletes or changes anything.
+Scores never trigger deletion automatically.
 
 Popularity alone is not enough to rank deletions. It ignores size and age, so
 an episode added yesterday, a 200 MB album, and an untouched 80 GiB remux can

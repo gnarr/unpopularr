@@ -1,11 +1,22 @@
-import type { SeriesSeasonDetail } from '../api/types'
+import type { SeriesDetails, SeriesSeasonDetail } from '../api/types'
 import type { RefetchChild } from '../api/refetch'
 import { RefetchEvidence } from '../components/RefetchScore'
 import { absoluteTime, formatBytes, relativeTime } from '../lib/format'
 import { EpisodeGrid } from './EpisodeGrid'
 import { releasedEpisodeCount } from './episodeDisplay'
 
-export function SeasonCard({ season, refetch }: { season: SeriesSeasonDetail; refetch?: RefetchChild }) {
+import { useInstanceMap } from '../api/queries'
+import { SeasonCleanup } from './SeasonCleanup'
+
+export function SeasonCard({ series, season, refetch }: {
+  series: SeriesDetails
+  season: SeriesSeasonDetail
+  refetch?: RefetchChild
+}) {
+  const instances = useInstanceMap()
+  const libraries = series.instanceDetails
+    .filter(detail => detail.seasonNumbers.includes(season.seasonNumber) && instances.get(detail.instance.id)?.allowSeasonDeletion)
+    .map(detail => detail.instance)
   const { playback } = season
   const neverWatched =
     playback !== null && playback.playCount === 0 && season.episodesWithFiles > 0
@@ -50,6 +61,9 @@ export function SeasonCard({ season, refetch }: { season: SeriesSeasonDetail; re
             </>
           )}
         </span>
+        {libraries.length > 0 && (
+          <SeasonCleanup title={series.displayName} tvdbId={series.tvdbId} season={season.seasonNumber} libraries={libraries} />
+        )}
       </header>
       {refetch && <div className="px-4 pt-3"><RefetchEvidence child={refetch} /></div>}
       <div className="p-3">

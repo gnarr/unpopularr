@@ -2,18 +2,18 @@ use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::get,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tower_http::trace::TraceLayer;
 use tracing::error;
 
 use crate::{
     catalog::{CatalogService, adjusted_reclaim},
-    collection::{StartSync, SyncService, SyncTrigger},
+    collection::{StartSync, SyncService, SyncTrigger, adapters::arr::cleanup::Preview},
     instances::{Instance, InstanceKind},
     playback::{PlaybackService, PlaybackSyncTrigger, StartPlaybackSync},
     refetch::RefetchRepository,
@@ -42,6 +42,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/storage", get(storage))
         .route("/v1/instances", get(instances))
         .route("/v1/series/{tvdb_id}", get(series_details))
+        .route(
+            "/v1/series/{tvdb_id}/seasons/{season}",
+            get(preview_cleanup).delete(delete_season),
+        )
         .route("/v1/movies/{tmdb_id}", get(movie_details))
         .route("/v1/artists/{musicbrainz_id}", get(artist_details))
         .route("/v1/refetch", get(refetch_overview))
@@ -178,6 +182,7 @@ fn refetch_parent((kind, id): (String, String)) -> Option<String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct InstanceLink {
+    allow_season_deletion: bool,
     id: String,
     kind: InstanceKind,
     external_url: String,
@@ -188,6 +193,7 @@ async fn instances(State(state): State<Arc<AppState>>) -> Response {
         .instances
         .iter()
         .map(|instance| InstanceLink {
+            allow_season_deletion: instance.allow_season_deletion,
             id: instance.id.clone(),
             kind: instance.kind,
             external_url: instance.web_url_sanitized(),
@@ -225,6 +231,126 @@ async fn series_details(State(state): State<Arc<AppState>>, Path(tvdb_id): Path<
         |details| &mut details.reclaim_score,
     )
     .await
+}
+
+#[derive(Deserialize)]
+struct SeasonTarget {
+    tvdb_id: i64,
+    season: i64,
+}
+
+#[derive(Deserialize)]
+struct Library {
+    instance: String,
+}
+
+#[derive(Deserialize)]
+struct Confirmation {
+    confirmed: bool,
+    preview: Preview,
+}
+
+fn cleanup_instance<'a>(
+    state: &'a AppState,
+    target: &SeasonTarget,
+    library: &Library,
+) -> Option<&'a Instance> {
+    state.instances.iter().find(|i| {
+        target.tvdb_id > 0
+            && target.season > 0
+            && i.id == library.instance
+            && i.kind == InstanceKind::Sonarr
+            && i.allow_season_deletion
+    })
+}
+
+fn cleanup_error(status: StatusCode, error: &'static str) -> Response {
+    (status, Json(ErrorResponse { error })).into_response()
+}
+
+async fn preview_cleanup(
+    State(state): State<Arc<AppState>>,
+    Path(target): Path<SeasonTarget>,
+    Query(library): Query<Library>,
+) -> Response {
+    let Some(instance) = cleanup_instance(&state, &target, &library) else {
+        return api_not_found().await;
+    };
+    match state
+        .sync
+        .client
+        .plan_cleanup(instance, target.tvdb_id, target.season)
+        .await
+    {
+        Ok(plan) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(plan.preview),
+        )
+            .into_response(),
+        Err(_) => cleanup_error(
+            StatusCode::BAD_GATEWAY,
+            "Could not verify files exclusive to this season. Check Sonarr and sync the library.",
+        ),
+    }
+}
+
+async fn delete_season(
+    State(state): State<Arc<AppState>>,
+    Path(target): Path<SeasonTarget>,
+    Query(library): Query<Library>,
+    Json(input): Json<Confirmation>,
+) -> Response {
+    let Some(instance) = cleanup_instance(&state, &target, &library) else {
+        return api_not_found().await;
+    };
+    if !input.confirmed {
+        return cleanup_error(StatusCode::BAD_REQUEST, "Confirmation required.");
+    }
+    let Some(_guard) = state.sync.try_lock_library() else {
+        return cleanup_error(
+            StatusCode::CONFLICT,
+            "A sync or deletion is in progress. Try again when it finishes.",
+        );
+    };
+    let Ok(plan) = state
+        .sync
+        .client
+        .plan_cleanup(instance, target.tvdb_id, target.season)
+        .await
+    else {
+        return cleanup_error(
+            StatusCode::BAD_GATEWAY,
+            "Could not verify the season. No changes made.",
+        );
+    };
+    if plan.preview != input.preview {
+        return cleanup_error(
+            StatusCode::CONFLICT,
+            "Season files changed. Reopen the dialog to review them.",
+        );
+    }
+    let series_id = plan.preview.series_id;
+    if state
+        .sync
+        .client
+        .apply_cleanup(instance, plan)
+        .await
+        .is_err()
+    {
+        return cleanup_error(
+            StatusCode::BAD_GATEWAY,
+            "Sonarr could not confirm completion. Monitoring or files may have changed. Check Sonarr before retrying.",
+        );
+    }
+    if let Err(err) = state
+        .sync
+        .refresh_series(instance, series_id, target.tvdb_id)
+        .await
+    {
+        error!(instance = %instance.id, series_id, error = %err, "series refresh failed after deletion");
+        return Json(serde_json::json!({"refreshed": false})).into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn movie_details(State(state): State<Arc<AppState>>, Path(tmdb_id): Path<i64>) -> Response {
@@ -365,6 +491,7 @@ mod tests {
             base_url: Url::parse(&format!("{}/", server.uri())).expect("URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_season_deletion: false,
             config_order: 0,
         }
     }
@@ -746,6 +873,8 @@ mod tests {
         (state, pool)
     }
 
+    mod season_cleanup;
+
     fn refetch_config() -> crate::config::RefetchConfig {
         crate::config::RefetchConfig {
             search_interval: Duration::from_secs(300),
@@ -873,6 +1002,7 @@ mod tests {
                     Url::parse("https://user:tok@sonarr.example.com/?apikey=leak").expect("URL"),
                 ),
                 api_key: "super-secret-key".to_owned(),
+                allow_season_deletion: false,
                 config_order: 0,
             },
             Instance {
@@ -882,6 +1012,7 @@ mod tests {
                 base_url: Url::parse("http://radarr:7878/").expect("URL"),
                 external_url: None,
                 api_key: "another-secret".to_owned(),
+                allow_season_deletion: false,
                 config_order: 1,
             },
         ]);

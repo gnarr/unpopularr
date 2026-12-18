@@ -100,7 +100,7 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
           <p className="text-sm text-slate-400">No season file data.</p>
         ) : (
           data.seasons.map((season) => (
-            <SeasonCard key={season.seasonNumber} season={season} refetch={refetch?.children[String(season.seasonNumber)]} />
+            <SeasonCard key={`${data.tvdbId}-${season.seasonNumber}`} series={data} season={season} refetch={refetch?.children[String(season.seasonNumber)]} />
           ))
         )}
         {data.unattributedPlayCount !== null && data.unattributedPlayCount > 0 && (

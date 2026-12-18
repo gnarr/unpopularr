@@ -71,3 +71,68 @@ test('renders the watch-time-by-episode strip', async ({ page }) => {
   const growth = strip.getByTitle(/^S01E02/)
   await expect(growth.locator('div')).toHaveClass(/bg-red-500/)
 })
+
+test.describe('season cleanup', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('season deletion requires a fresh confirmation and targets one instance', async ({ page }) => {
+    await page.route('**/api/v1/instances', async route => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.find((item: { id: string }) => item.id === 'sonarr-hd').allowSeasonDeletion = true
+      await route.fulfill({ response, json })
+    })
+    const preview = { instance: 'sonarr-hd', tvdbId: 7777, seriesId: 9, season: 2, fileIds: [15], sizeBytes: 800 }
+    let deletions = 0
+    let syncs = 0
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/v1/sync')) syncs++
+    })
+    await page.route('**/api/v1/series/7777', async route => {
+      const response = await route.fetch()
+      const json = await response.json()
+      if (deletions) {
+        const season = json.seasons[1]
+        season.episodesWithFiles = 0
+        season.sizeOnDiskBytes = 0
+        season.episodes[0].hasFile = false
+        json.instanceDetails[0].seasonNumbers = [1]
+      }
+      await route.fulfill({ response, json })
+    })
+    await page.route('**/api/v1/series/7777/seasons/2?instance=sonarr-hd', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: preview })
+      expect(route.request().method()).toBe('DELETE')
+      expect(route.request().postDataJSON()).toEqual({ confirmed: true, preview })
+      deletions++
+      await route.fulfill({ status: 204 })
+    })
+    await page.goto('/series/7777')
+    const open = page.getByTestId('season-2').getByRole('button', { name: 'Unmonitor & delete' })
+    await open.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Sonarr HD')
+    await expect(dialog).toContainText('1 file (800 B)')
+    const confirm = dialog.getByRole('button', { name: 'Unmonitor & delete' })
+    await expect(confirm).toBeDisabled()
+    await dialog.getByRole('checkbox').check()
+    await expect(confirm).toBeEnabled()
+    await dialog.getByText('Cancel').click()
+    await expect(open).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+    expect(deletions).toBe(0)
+    await open.click()
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+    await expect(confirm).toBeDisabled()
+    await dialog.getByRole('checkbox').check()
+    await confirm.click()
+    const season = page.getByTestId('season-2')
+    await expect(season.getByTitle(/^S02E01/)).toHaveAttribute('title', /missing/)
+    await expect(open).toHaveCount(0)
+    expect(syncs).toBe(0)
+    expect(deletions).toBe(1)
+  })
+})

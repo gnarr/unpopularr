@@ -3,12 +3,12 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::{Row, SqlitePool};
+use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::{
     collection::{
-        CollectionRepository, InstanceSyncResult, Snapshot, SyncRun, SyncStatus, SyncTrigger,
-        application::final_status,
+        CollectionRepository, InstanceSyncResult, SeriesSnapshot, Snapshot, SyncRun, SyncStatus,
+        SyncTrigger, application::final_status,
     },
     instances::{Instance, InstanceKind},
 };
@@ -22,6 +22,73 @@ impl SqliteCollectionRepository {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
+}
+
+async fn insert_series(
+    connection: &mut SqliteConnection,
+    instance_id: &str,
+    series: &SeriesSnapshot,
+) -> Result<()> {
+    sqlx::query(
+        r#"
+        INSERT INTO series_snapshots (
+            instance_id, tvdb_id, title, title_slug, year,
+            size_on_disk_bytes, file_count, added_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(instance_id)
+    .bind(series.tvdb_id)
+    .bind(&series.title)
+    .bind(&series.title_slug)
+    .bind(series.year)
+    .bind(series.size_on_disk_bytes)
+    .bind(series.file_count)
+    .bind(series.added_at)
+    .execute(&mut *connection)
+    .await?;
+
+    for season in &series.seasons {
+        sqlx::query(
+            r#"
+            INSERT INTO series_season_snapshots (
+                instance_id, tvdb_id, season_number, file_count
+            )
+            VALUES (?, ?, ?, ?)
+            "#,
+        )
+        .bind(instance_id)
+        .bind(series.tvdb_id)
+        .bind(season.season_number)
+        .bind(season.file_count)
+        .execute(&mut *connection)
+        .await?;
+    }
+
+    for episode in &series.episodes {
+        sqlx::query(
+            r#"
+            INSERT INTO series_episode_snapshots (
+                instance_id, tvdb_id, season_number, episode_number,
+                title, air_date_utc, has_file, size_on_disk_bytes, added_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(instance_id)
+        .bind(series.tvdb_id)
+        .bind(episode.season_number)
+        .bind(episode.episode_number)
+        .bind(&episode.title)
+        .bind(episode.air_date_utc)
+        .bind(episode.has_file)
+        .bind(episode.size_on_disk_bytes)
+        .bind(episode.added_at)
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
 }
 
 #[async_trait]
@@ -197,65 +264,7 @@ impl CollectionRepository for SqliteCollectionRepository {
                     .execute(&mut *transaction)
                     .await?;
                 for series in series_items {
-                    sqlx::query(
-                        r#"
-                        INSERT INTO series_snapshots (
-                            instance_id, tvdb_id, title, title_slug, year,
-                            size_on_disk_bytes, file_count, added_at
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                        "#,
-                    )
-                    .bind(&instance.id)
-                    .bind(series.tvdb_id)
-                    .bind(&series.title)
-                    .bind(&series.title_slug)
-                    .bind(series.year)
-                    .bind(series.size_on_disk_bytes)
-                    .bind(series.file_count)
-                    .bind(series.added_at)
-                    .execute(&mut *transaction)
-                    .await?;
-
-                    for season in &series.seasons {
-                        sqlx::query(
-                            r#"
-                            INSERT INTO series_season_snapshots (
-                                instance_id, tvdb_id, season_number, file_count
-                            )
-                            VALUES (?, ?, ?, ?)
-                            "#,
-                        )
-                        .bind(&instance.id)
-                        .bind(series.tvdb_id)
-                        .bind(season.season_number)
-                        .bind(season.file_count)
-                        .execute(&mut *transaction)
-                        .await?;
-                    }
-
-                    for episode in &series.episodes {
-                        sqlx::query(
-                            r#"
-                            INSERT INTO series_episode_snapshots (
-                                instance_id, tvdb_id, season_number, episode_number,
-                                title, air_date_utc, has_file, size_on_disk_bytes, added_at
-                            )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            "#,
-                        )
-                        .bind(&instance.id)
-                        .bind(series.tvdb_id)
-                        .bind(episode.season_number)
-                        .bind(episode.episode_number)
-                        .bind(&episode.title)
-                        .bind(episode.air_date_utc)
-                        .bind(episode.has_file)
-                        .bind(episode.size_on_disk_bytes)
-                        .bind(episode.added_at)
-                        .execute(&mut *transaction)
-                        .await?;
-                    }
+                    insert_series(&mut transaction, &instance.id, series).await?;
                 }
             }
             Snapshot::Artists(artists) => {
@@ -328,6 +337,18 @@ impl CollectionRepository for SqliteCollectionRepository {
         .execute(&mut *transaction)
         .await?;
 
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("DELETE FROM series_snapshots WHERE instance_id = ? AND tvdb_id = ?")
+            .bind(instance_id)
+            .bind(series.tvdb_id)
+            .execute(&mut *transaction)
+            .await?;
+        insert_series(&mut transaction, instance_id, series).await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -552,6 +573,7 @@ mod tests {
             base_url: Url::parse("http://localhost/").expect("URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_season_deletion: false,
             config_order: 0,
         }
     }

@@ -24,7 +24,7 @@ const MAX_CONCURRENT_INSTANCE_SYNCS: usize = 4;
 #[derive(Clone)]
 pub struct SyncService {
     repository: Arc<dyn CollectionRepository>,
-    client: ArrClient,
+    pub(crate) client: ArrClient,
     instances: Arc<Vec<Instance>>,
     /// Present only when `[media_probe]` is configured.
     probe: Option<Arc<FileProbe>>,
@@ -61,6 +61,28 @@ impl SyncService {
         }
     }
 
+    pub(crate) fn try_lock_library(&self) -> Option<OwnedMutexGuard<()>> {
+        Arc::clone(&self.sync_lock).try_lock_owned().ok()
+    }
+
+    pub(crate) async fn refresh_series(
+        &self,
+        instance: &Instance,
+        series_id: i64,
+        tvdb_id: i64,
+    ) -> Result<()> {
+        let mut series = self
+            .client
+            .collect_series(instance, series_id, tvdb_id)
+            .await?;
+        if let Some(probe) = &self.probe {
+            probe
+                .apply_series(&instance.id, std::slice::from_mut(&mut series))
+                .await;
+        }
+        self.repository.replace_series(&instance.id, &series).await
+    }
+
     pub async fn storage(&self) -> (Storage, Duration) {
         // Share a single refresh across tabs and concurrent catalog requests.
         let mut cache = self.storage_cache.lock().await;
@@ -78,7 +100,7 @@ impl SyncService {
     }
 
     pub async fn start(&self, trigger: SyncTrigger) -> Result<StartSync> {
-        let Ok(guard) = Arc::clone(&self.sync_lock).try_lock_owned() else {
+        let Some(guard) = self.try_lock_library() else {
             return Ok(StartSync::AlreadyRunning(
                 self.repository.active_or_latest_sync().await?,
             ));

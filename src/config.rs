@@ -184,6 +184,8 @@ impl Default for RawSyncConfig {
 
 #[derive(Clone, Deserialize, Serialize)]
 struct RawInstance {
+    #[serde(default)]
+    allow_season_deletion: bool,
     id: String,
     name: String,
     kind: InstanceKind,
@@ -294,6 +296,8 @@ impl RawConfig {
                 .transpose()?;
 
             instances.push(Instance {
+                allow_season_deletion: raw.kind == InstanceKind::Sonarr
+                    && raw.allow_season_deletion,
                 id: raw.id,
                 name: raw.name,
                 kind: raw.kind,
