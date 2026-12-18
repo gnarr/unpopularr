@@ -70,7 +70,6 @@ impl Manager {
         let token = match env::var("UNPOPULARR_SETTINGS_TOKEN") {
             Ok(key) => key,
             Err(env::VarError::NotPresent) => {
-                tracing::info!(path=%token_path.display(),"Settings access token file");
                 if !token_path.try_exists()? {
                     let mut bytes = [0u8; 32];
                     getrandom::fill(&mut bytes)
@@ -78,7 +77,16 @@ impl Manager {
                     let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
                     write_private(&token_path, key.as_bytes())?;
                 }
-                fs::read_to_string(token_path)?.trim().to_owned()
+                let token = fs::read_to_string(&token_path)?;
+                let path = std::path::absolute(&token_path).unwrap_or(token_path);
+                let quoted_path = path.display().to_string().replace('\'', "'\\''");
+                tracing::info!(
+                    "UNPOPULARR_SETTINGS_TOKEN is unset. Using the generated Settings token from {}. \
+                     To read it in Docker, replace unpopularr with your container name and run:\n\
+                     docker exec unpopularr cat '{quoted_path}'",
+                    path.display()
+                );
+                token.trim().to_owned()
             }
             Err(e) => return Err(e.into()),
         };

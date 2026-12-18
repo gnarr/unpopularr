@@ -106,9 +106,16 @@ export function SettingsView() {
       <KeyRound className="text-indigo-400" />
       <h1 className="page-title">Settings</h1>
       <Field label="Settings token" type="password" value={token} onChange={setToken}
-        hint="Protects service credentials and configuration. Use UNPOPULARR_SETTINGS_TOKEN or read the .settings-token file beside the original database. The server log shows its path." />
+        hint="Enter the value of UNPOPULARR_SETTINGS_TOKEN if you set it." />
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       <Button disabled={busy}>Unlock settings</Button>
+      <div className="space-y-2 border-t border-slate-800 pt-4 text-sm text-slate-300">
+        <h2 className="font-medium text-slate-100">Need the generated token?</h2>
+        <p>If you left the variable unset, read the <code>.settings-token</code> file beside the original database. The startup log shows its exact path.</p>
+        <p>For Docker, run this on the host with your container name and file path.</p>
+        <code className="block rounded-lg bg-slate-950 p-3 text-xs wrap-anywhere select-all">docker exec unpopularr cat /app/data/unpopularr.db.settings-token</code>
+        <p>Paste the output above and keep it private.</p>
+      </div>
     </form>
   )
 
