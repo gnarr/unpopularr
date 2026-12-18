@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { request } from '../api/http'
 import { useQueryClient } from '@tanstack/react-query'
@@ -57,7 +57,11 @@ function CleanupDialog({ title, tvdbId, season, libraries, close, done }: Props 
   const [error, setError] = useState('')
   const path = `/api/v1/series/${tvdbId}/seasons/${season}?instance=${encodeURIComponent(id)}`
 
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
   useEffect(() => {
     if (!id) return
     const controller = new AbortController()
