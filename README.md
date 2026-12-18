@@ -45,7 +45,15 @@ behind an authenticating reverse proxy. Use HTTPS when accessing it remotely.
 
 Set `UNPOPULARR_SETTINGS_TOKEN` to a long random value before starting the
 server, or read the generated token from `data/unpopularr.db.settings-token`.
-The server logs the file location. Keep the token private. A Settings
+When the variable is unset, the startup log shows the file location and a
+Docker command. With the default database path and a container named
+`unpopularr`, run this on the Docker host and paste the output into Settings.
+
+```sh
+docker exec unpopularr cat /app/data/unpopularr.db.settings-token
+```
+
+Keep the token private. A Settings
 administrator can configure outbound connections, file access and storage.
 
 The first save writes a full configuration to `<bootstrap database path>.settings.json`.
