@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.22.0](https://github.com/gnarr/unpopularr/compare/927dd6555c6d7cdd2c3cf0a3fb03d32a50fb1806..0.22.0) - 2026-12-18
+#### Features
+- (**sonarr**) unmonitor and delete individual seasons (#86) - ([927dd65](https://github.com/gnarr/unpopularr/commit/927dd6555c6d7cdd2c3cf0a3fb03d32a50fb1806)) - Gunnar Cortes
+
+- - -
+
 ## [0.21.0](https://github.com/gnarr/unpopularr/compare/56fb87a547285960a41d4b7b734bdbe8152eeeae..0.21.0) - 2026-12-17
 #### Features
 - (**catalog**) adjust reclaim scores with refetch availability (#82) - ([3d6be1f](https://github.com/gnarr/unpopularr/commit/3d6be1fcd35b8781c6e2c48095cd7c3c5c1477d6)) - Gunnar Cortes
