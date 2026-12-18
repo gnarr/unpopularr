@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.23.0](https://github.com/gnarr/unpopularr/compare/ed04aaf68e855bc01d2cecde25bf542f1232aea5..0.23.0) - 2026-12-18
+#### Features
+- (**settings**) show how to retrieve the generated token (#87) - ([3a2b8a4](https://github.com/gnarr/unpopularr/commit/3a2b8a4146fbf4d9f4cdf16edb4250603aad842c)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update dependency typescript to v7.1.2 (#85) - ([aebcae4](https://github.com/gnarr/unpopularr/commit/aebcae4c3982a1a8a8cf698a1dd740fdb9ba9d0d)) - renovate[bot]
+- (**deps**) update dependency @playwright/test to v1.66.1 (#83) - ([8f6f0cc](https://github.com/gnarr/unpopularr/commit/8f6f0cc3bb6c50834730bf6109eca80434dd73ad)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-query to v5.108.9 (#84) - ([ed04aaf](https://github.com/gnarr/unpopularr/commit/ed04aaf68e855bc01d2cecde25bf542f1232aea5)) - renovate[bot]
+
+- - -
+
 ## [0.22.0](https://github.com/gnarr/unpopularr/compare/927dd6555c6d7cdd2c3cf0a3fb03d32a50fb1806..0.22.0) - 2026-12-18
 #### Features
 - (**sonarr**) unmonitor and delete individual seasons (#86) - ([927dd65](https://github.com/gnarr/unpopularr/commit/927dd6555c6d7cdd2c3cf0a3fb03d32a50fb1806)) - Gunnar Cortes
