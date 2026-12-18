@@ -12,7 +12,7 @@ use super::{ArrClient, Instance, endpoint};
 pub(crate) struct Preview {
     instance: String,
     tvdb_id: i64,
-    series_id: i64,
+    pub(crate) series_id: i64,
     season: i64,
     file_ids: Vec<i64>,
     size_bytes: u64,

@@ -132,72 +132,82 @@ impl ArrClient {
         // the load on Sonarr while keeping the snapshot order deterministic.
         // History is not fetched in bulk: Sonarr never prunes it, so one
         // response for the whole library grows until it outlasts the timeout.
-        let series = stream::iter(series)
-            .map(|series| async move {
-                let series_id = series.id.to_string();
-                let episode_query = [
-                    ("seriesId", series_id.as_str()),
-                    ("includeEpisodeFile", "true"),
-                ];
-                let history_query = [
-                    ("seriesId", series_id.as_str()),
-                    ("eventType", DOWNLOAD_FOLDER_IMPORTED),
-                ];
-                let (episodes, imported_files): (Vec<SonarrEpisode>, _) = tokio::try_join!(
-                    self.get(instance, "api/v3/episode", &episode_query),
-                    self.imported_files(instance, "api/v3/history/series", &history_query)
-                )?;
-                Ok::<_, anyhow::Error>((series, episodes, imported_files))
-            })
+        let items = stream::iter(series)
+            .map(|item| self.series_snapshot(instance, item))
             .buffered(MAX_CONCURRENT_EPISODE_REQUESTS)
-            .try_collect::<Vec<_>>()
+            .try_collect()
             .await?;
+        Ok(Snapshot::Series(items))
+    }
 
-        Ok(Snapshot::Series(
-            series
-                .into_iter()
-                .map(|(series, episodes, imported_files)| {
-                    let statistics = series.statistics.unwrap_or_default();
-                    let seasons = series
-                        .seasons
-                        .into_iter()
-                        .filter_map(|season| {
-                            let file_count = non_negative(
-                                season
-                                    .statistics
-                                    .and_then(|statistics| statistics.episode_file_count)
-                                    .unwrap_or(0),
-                            );
-                            (season.season_number > 0 && file_count > 0).then_some(
-                                SeriesSeasonSnapshot {
-                                    season_number: season.season_number,
-                                    file_count,
-                                },
-                            )
-                        })
-                        .collect();
+    pub(crate) async fn collect_series(
+        &self,
+        instance: &Instance,
+        series_id: i64,
+        tvdb_id: i64,
+    ) -> Result<SeriesSnapshot> {
+        let series: SonarrSeries = self
+            .get(instance, &format!("api/v3/series/{series_id}"), &[])
+            .await?;
+        if series.id != series_id || series.tvdb_id != tvdb_id {
+            bail!("Sonarr returned a different series");
+        }
+        self.series_snapshot(instance, series).await
+    }
 
-                    // Rolled up from the snapshots rather than the raw response
-                    // so specials, which `episode_snapshots` drops, cannot age
-                    // a series the way they do not count towards its size.
-                    let episodes = episode_snapshots(episodes, &imported_files);
-                    let oldest_episode =
-                        episodes.iter().filter_map(|episode| episode.added_at).min();
-
-                    SeriesSnapshot {
-                        tvdb_id: series.tvdb_id,
-                        title: series.title,
-                        title_slug: series.title_slug,
-                        year: series.year,
-                        size_on_disk_bytes: non_negative(statistics.size_on_disk.unwrap_or(0)),
-                        file_count: non_negative(statistics.episode_file_count.unwrap_or(0)),
-                        added_at: earliest(series.added, oldest_episode),
-                        seasons,
-                        episodes,
-                    }
+    async fn series_snapshot(
+        &self,
+        instance: &Instance,
+        series: SonarrSeries,
+    ) -> Result<SeriesSnapshot> {
+        let series_id = series.id.to_string();
+        let episode_query = [
+            ("seriesId", series_id.as_str()),
+            ("includeEpisodeFile", "true"),
+        ];
+        let history_query = [
+            ("seriesId", series_id.as_str()),
+            ("eventType", DOWNLOAD_FOLDER_IMPORTED),
+        ];
+        let (episodes, imported_files): (Vec<SonarrEpisode>, _) = tokio::try_join!(
+            self.get(instance, "api/v3/episode", &episode_query),
+            self.imported_files(instance, "api/v3/history/series", &history_query)
+        )?;
+        let statistics = series.statistics.unwrap_or_default();
+        let seasons = series
+            .seasons
+            .into_iter()
+            .filter_map(|season| {
+                let file_count = non_negative(
+                    season
+                        .statistics
+                        .and_then(|statistics| statistics.episode_file_count)
+                        .unwrap_or(0),
+                );
+                (season.season_number > 0 && file_count > 0).then_some(SeriesSeasonSnapshot {
+                    season_number: season.season_number,
+                    file_count,
                 })
-                .collect(),
-        ))
+            })
+            .collect();
+
+        // Rolled up from the snapshots rather than the raw response
+        // so specials, which `episode_snapshots` drops, cannot age
+        // a series the way they do not count towards its size.
+        let episodes = episode_snapshots(episodes, &imported_files);
+        let oldest_episode = episodes.iter().filter_map(|episode| episode.added_at).min();
+
+        Ok(SeriesSnapshot {
+            tvdb_id: series.tvdb_id,
+            title: series.title,
+            title_slug: series.title_slug,
+            year: series.year,
+            size_on_disk_bytes: non_negative(statistics.size_on_disk.unwrap_or(0)),
+            file_count: non_negative(statistics.episode_file_count.unwrap_or(0)),
+            added_at: earliest(series.added, oldest_episode),
+            seasons,
+            episodes,
+        })
     }
 
     async fn collect_lidarr(&self, instance: &Instance) -> Result<Snapshot> {

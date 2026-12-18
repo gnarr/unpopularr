@@ -24,7 +24,7 @@ use tokio::{task, time};
 use tracing::{debug, info, warn};
 
 use crate::{
-    collection::{Snapshot, earliest},
+    collection::{SeriesSnapshot, Snapshot, earliest},
     config::{MediaProbeConfig, PathMapping},
 };
 
@@ -78,32 +78,7 @@ impl FileProbe {
                 }
             }
             Snapshot::Series(series_items) => {
-                let groups = series_items
-                    .iter()
-                    .map(|series| {
-                        series
-                            .episodes
-                            .iter()
-                            .map(|episode| episode.file_path.clone())
-                            .collect()
-                    })
-                    .collect();
-                let Some(results) = self.probe_groups(instance_id, groups, &mut stats).await else {
-                    return;
-                };
-                for (series, dates) in series_items.iter_mut().zip(results) {
-                    for (episode, probed) in series.episodes.iter_mut().zip(dates) {
-                        episode.added_at = earliest(episode.added_at, probed);
-                    }
-                    // Re-roll: the series date is defined as the oldest of its
-                    // episodes, and probing can only have lowered those.
-                    let oldest_episode = series
-                        .episodes
-                        .iter()
-                        .filter_map(|episode| episode.added_at)
-                        .min();
-                    series.added_at = earliest(series.added_at, oldest_episode);
-                }
+                return self.apply_series(instance_id, series_items).await;
             }
             Snapshot::Artists(artists) => {
                 let groups = artists
@@ -119,6 +94,41 @@ impl FileProbe {
             }
         }
 
+        stats.report(instance_id);
+    }
+
+    pub(crate) async fn apply_series(
+        &self,
+        instance_id: &str,
+        series_items: &mut [SeriesSnapshot],
+    ) {
+        let mut stats = ProbeStats::default();
+        let groups = series_items
+            .iter()
+            .map(|series| {
+                series
+                    .episodes
+                    .iter()
+                    .map(|episode| episode.file_path.clone())
+                    .collect()
+            })
+            .collect();
+        let Some(results) = self.probe_groups(instance_id, groups, &mut stats).await else {
+            return;
+        };
+        for (series, dates) in series_items.iter_mut().zip(results) {
+            for (episode, probed) in series.episodes.iter_mut().zip(dates) {
+                episode.added_at = earliest(episode.added_at, probed);
+            }
+            // Re-roll: the series date is defined as the oldest of its
+            // episodes, and probing can only have lowered those.
+            let oldest_episode = series
+                .episodes
+                .iter()
+                .filter_map(|episode| episode.added_at)
+                .min();
+            series.added_at = earliest(series.added_at, oldest_episode);
+        }
         stats.report(instance_id);
     }
 

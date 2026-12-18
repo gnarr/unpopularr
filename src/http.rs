@@ -329,13 +329,28 @@ async fn delete_season(
             "Season files changed. Reopen the dialog to review them.",
         );
     }
-    match state.sync.client.apply_cleanup(instance, plan).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(_) => cleanup_error(
+    let series_id = plan.preview.series_id;
+    if state
+        .sync
+        .client
+        .apply_cleanup(instance, plan)
+        .await
+        .is_err()
+    {
+        return cleanup_error(
             StatusCode::BAD_GATEWAY,
             "Sonarr could not confirm completion. Monitoring or files may have changed. Check Sonarr before retrying.",
-        ),
+        );
     }
+    if let Err(err) = state
+        .sync
+        .refresh_series(instance, series_id, target.tvdb_id)
+        .await
+    {
+        error!(instance = %instance.id, series_id, error = %err, "series refresh failed after deletion");
+        return Json(serde_json::json!({"refreshed": false})).into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn movie_details(State(state): State<Arc<AppState>>, Path(tmdb_id): Path<i64>) -> Response {

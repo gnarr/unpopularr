@@ -161,10 +161,12 @@ size, check the confirmation box, then confirm. Unpopularr checks the files
 again and stops if the selection changed or a file spans seasons.
 
 Sonarr unmonitors the selected season and its episodes before deleting the
-files. Other seasons keep their monitoring settings and files. The web app
-starts a library sync after success. If deletion fails, the season may
-already be unmonitored or some files may be gone. Check Sonarr before
-retrying. Unpopularr needs no write access to your media.
+files. Other seasons keep their monitoring settings and files. After deletion,
+Unpopularr refreshes only that series on the selected instance and updates
+the open series page and catalog. If the refresh fails, run a manual sync.
+If deletion fails, the season may already be unmonitored or some files
+may be gone. Check Sonarr before retrying.
+Unpopularr needs no write access to your media.
 
 ### Popularity score
 

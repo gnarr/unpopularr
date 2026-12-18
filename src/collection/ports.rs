@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 
 use crate::instances::Instance;
 
-use super::{Snapshot, SyncRun, SyncTrigger};
+use super::{SeriesSnapshot, Snapshot, SyncRun, SyncTrigger};
 
 #[async_trait]
 pub trait CollectionRepository: Send + Sync {
@@ -26,6 +26,8 @@ pub trait CollectionRepository: Send + Sync {
         snapshot: &Snapshot,
         completed_at: DateTime<Utc>,
     ) -> Result<()>;
+
+    async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()>;
 
     async fn mark_instance_failed(
         &self,

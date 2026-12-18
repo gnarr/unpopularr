@@ -84,6 +84,22 @@ test.describe('season cleanup', () => {
     })
     const preview = { instance: 'sonarr-hd', tvdbId: 7777, seriesId: 9, season: 2, fileIds: [15], sizeBytes: 800 }
     let deletions = 0
+    let syncs = 0
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/v1/sync')) syncs++
+    })
+    await page.route('**/api/v1/series/7777', async route => {
+      const response = await route.fetch()
+      const json = await response.json()
+      if (deletions) {
+        const season = json.seasons[1]
+        season.episodesWithFiles = 0
+        season.sizeOnDiskBytes = 0
+        season.episodes[0].hasFile = false
+        json.instanceDetails[0].seasonNumbers = [1]
+      }
+      await route.fulfill({ response, json })
+    })
     await page.route('**/api/v1/series/7777/seasons/2?instance=sonarr-hd', async route => {
       if (route.request().method() === 'GET') return route.fulfill({ json: preview })
       expect(route.request().method()).toBe('DELETE')
@@ -108,7 +124,10 @@ test.describe('season cleanup', () => {
     await expect(confirm).toBeDisabled()
     await dialog.getByRole('checkbox').check()
     await confirm.click()
-    await expect(page.getByText(/files deleted on Sonarr HD/)).toBeVisible()
+    const season = page.getByTestId('season-2')
+    await expect(season.getByTitle(/^S02E01/)).toHaveAttribute('title', /missing/)
+    await expect(open).toHaveCount(0)
+    expect(syncs).toBe(0)
     expect(deletions).toBe(1)
   })
 })

@@ -65,6 +65,24 @@ impl SyncService {
         Arc::clone(&self.sync_lock).try_lock_owned().ok()
     }
 
+    pub(crate) async fn refresh_series(
+        &self,
+        instance: &Instance,
+        series_id: i64,
+        tvdb_id: i64,
+    ) -> Result<()> {
+        let mut series = self
+            .client
+            .collect_series(instance, series_id, tvdb_id)
+            .await?;
+        if let Some(probe) = &self.probe {
+            probe
+                .apply_series(&instance.id, std::slice::from_mut(&mut series))
+                .await;
+        }
+        self.repository.replace_series(&instance.id, &series).await
+    }
+
     pub async fn storage(&self) -> (Storage, Duration) {
         // Share a single refresh across tabs and concurrent catalog requests.
         let mut cache = self.storage_cache.lock().await;

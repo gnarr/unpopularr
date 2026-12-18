@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { request } from '../api/http'
-import { useStartSync } from '../api/mutations'
+import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '../api/queryKeys'
 import type { InstanceReference } from '../api/types'
 import { formatBytes } from '../lib/format'
 
@@ -20,7 +21,7 @@ interface Preview {
 export function SeasonCleanup(props: Props) {
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState('')
-  const sync = useStartSync()
+  const client = useQueryClient()
 
   return (
     <>
@@ -29,12 +30,15 @@ export function SeasonCleanup(props: Props) {
         <Trash2 size={14} /> Unmonitor &amp; delete
       </button>
       {result && <span role="status" className="text-xs text-slate-300">{result}</span>}
-      {open && <CleanupDialog {...props} close={() => setOpen(false)} done={name => {
+      {open && <CleanupDialog {...props} close={() => setOpen(false)} done={(name, refreshed) => {
         setOpen(false)
+        if (!refreshed) {
+          setResult(`Deleted on ${name}. Series refresh failed. Run a sync to update the catalog.`)
+          return
+        }
         setResult(`Season unmonitored and files deleted on ${name}.`)
-        sync.mutate(undefined, {
-          onError: () => setResult(`Deleted on ${name}. Run a sync to refresh the catalog.`),
-        })
+        void client.invalidateQueries({ queryKey: queryKeys.series(props.tvdbId) })
+        void client.invalidateQueries({ queryKey: queryKeys.content })
       }} />}
     </>
   )
@@ -42,7 +46,7 @@ export function SeasonCleanup(props: Props) {
 
 function CleanupDialog({ title, tvdbId, season, libraries, close, done }: Props & {
   close: () => void
-  done: (name: string) => void
+  done: (name: string, refreshed: boolean) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [id, setId] = useState(libraries.length === 1 ? libraries[0].id : '')
@@ -67,13 +71,13 @@ function CleanupDialog({ title, tvdbId, season, libraries, close, done }: Props 
     if (!library || !confirmed || !preview || busy) return
     setBusy(true)
     try {
-      await request(path, {
+      const result = await request<{ refreshed: boolean }>(path, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirmed, preview }),
         redirect: 'error',
       })
-      done(library.name)
+      done(library.name, result?.refreshed ?? true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Check Sonarr before retrying.')
       setConfirmed(false)
