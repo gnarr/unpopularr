@@ -33,9 +33,10 @@ export function UserPlaybackTable({
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.userId} className="hover:bg-slate-800/30">
+                <tr key={`${user.sourceId}:${user.userId}`} className="hover:bg-slate-800/30">
                   <td className="border-b border-slate-800/60 px-3 py-1.5 text-slate-200">
-                    {user.userName ?? <span className="italic text-slate-500">Unknown</span>}
+                    <span>{user.userName ?? <span className="italic text-slate-500">Unknown</span>}</span>{' '}
+                    <span className="text-xs text-slate-400">({user.sourceId})</span>
                   </td>
                   <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
                     {user.playback.playCount.toLocaleString()}
@@ -58,7 +59,7 @@ export function UserPlaybackTable({
           <p className={`text-xs text-slate-500${users.length > 0 ? ' mt-3' : ''}`}>
             {unknownPlayCount.toLocaleString()}{' '}
             {unknownPlayCount === 1 ? "play isn't" : "plays aren't"} attributed to a user (synced
-            before user tracking or no longer in Tautulli's history).
+            before user tracking or no longer in the source history).
           </p>
         )}
       </div>

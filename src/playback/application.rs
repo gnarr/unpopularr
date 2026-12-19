@@ -39,7 +39,9 @@ impl PlaybackService {
     pub async fn start(&self, trigger: PlaybackSyncTrigger) -> Result<StartPlaybackSync> {
         let Ok(guard) = Arc::clone(&self.sync_lock).try_lock_owned() else {
             return Ok(StartPlaybackSync::AlreadyRunning(
-                self.repository.active_or_latest_sync().await?,
+                self.repository
+                    .active_or_latest_sync(&self.source.id)
+                    .await?,
             ));
         };
 
@@ -59,7 +61,7 @@ impl PlaybackService {
     }
 
     pub async fn active_or_latest(&self) -> Result<Option<PlaybackSyncRun>> {
-        self.repository.active_or_latest_sync().await
+        self.repository.active_or_latest_sync(&self.source.id).await
     }
 
     async fn execute(&self, run_id: i64, _guard: OwnedMutexGuard<()>) -> Result<()> {
@@ -87,7 +89,7 @@ impl PlaybackService {
                     run_id,
                     snapshot.matched_history_rows,
                     snapshot.unmatched_history_rows,
-                    "playback history contained no supported external identifiers",
+                    "no playback history could be matched to supported content",
                     Utc::now(),
                 )
                 .await?;
@@ -191,7 +193,7 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(1), async {
             loop {
                 let run = repository
-                    .active_or_latest_sync()
+                    .active_or_latest_sync("plex")
                     .await
                     .expect("load run")
                     .expect("run");
@@ -210,7 +212,7 @@ mod tests {
         let repository = Arc::new(SqlitePlaybackRepository::new(database::test_pool().await));
         let source = source();
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         let repository_port: Arc<dyn PlaybackRepository> = repository.clone();
@@ -220,7 +222,7 @@ mod tests {
                 snapshot: PlaybackSnapshot {
                     events: vec![PlaybackEvent {
                         key: ContentKey::Movie(1),
-                        source_row_id: 1,
+                        source_row_id: "1".into(),
                         played_at: DateTime::from_timestamp(100, 0).expect("timestamp"),
                         duration_seconds: 60,
                         season_number: None,
@@ -254,7 +256,7 @@ mod tests {
         let repository = Arc::new(SqlitePlaybackRepository::new(pool.clone()));
         let source = source();
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         let repository_port: Arc<dyn PlaybackRepository> = repository.clone();

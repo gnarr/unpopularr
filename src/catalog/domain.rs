@@ -79,6 +79,13 @@ pub struct DailyPlayback {
     pub play_duration_seconds: i64,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum PlaybackUserId {
+    Numeric(i64),
+    Text(String),
+}
+
 /// Read-time playback aggregate for one watching user of one item, computed
 /// from `playback_events` grouped by user. Rows arrive ordered by play count,
 /// then recency. Plays without a user (events stored before user tracking and
@@ -87,8 +94,8 @@ pub struct DailyPlayback {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserPlayback {
-    /// Tautulli's stable per-user id (0 is the local Plex user).
-    pub user_id: i64,
+    pub source_id: String,
+    pub user_id: PlaybackUserId,
     /// Display name from the user's most recent event; `None` when the source
     /// never reported one.
     pub user_name: Option<String>,
@@ -2074,7 +2081,10 @@ mod tests {
                         .into_iter()
                         .enumerate()
                         .map(|(index, count)| UserPlayback {
-                            user_id: i64::try_from(index).expect("small index"),
+                            source_id: "plex".into(),
+                            user_id: super::PlaybackUserId::Numeric(
+                                i64::try_from(index).expect("small index"),
+                            ),
                             user_name: Some(format!("User {index}")),
                             playback: PlaybackMetrics {
                                 play_count: count,

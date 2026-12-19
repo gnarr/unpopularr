@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { seedViaSyncs } from './seed'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -37,6 +38,12 @@ test('validate services, save schedules, and switch Refetch on and off', async (
     await card.getByText('Test connection').click()
     await expect(card.getByText('Connected to ' + service)).toBeVisible()
   }
+  await page.getByText('Add Jellystat').click()
+  const jellystat = page.getByRole('group', { name: /^Jellystat/ })
+  await jellystat.getByLabel('API address').fill('http://127.0.0.1:39100/js')
+  await jellystat.getByLabel('API key').fill('secret')
+  await jellystat.getByText('Test connection').click()
+  await expect(jellystat.getByText('Connected to Jellystat')).toBeVisible()
   await page.getByText('Add Prowlarr').click()
   const card = page.getByRole('group', { name: /^Prowlarr/ }).last()
   await card.getByLabel('API address').fill('http://127.0.0.1:39100/prowlarr')
@@ -73,6 +80,12 @@ test('validate services, save schedules, and switch Refetch on and off', async (
   const disabled = await (await request.get(path, { headers })).json()
   expect(disabled.config.refetch.search_interval_seconds).toBe(456)
   expect(disabled.config.refetch.prowlarr.length).toBeGreaterThan(0)
+  await seedViaSyncs()
+  const playback = await (await request.get('/api/v1/playback/sync')).json()
+  expect(playback.sources.map((run: { status: string }) => run.status)).toEqual(['succeeded', 'succeeded'])
+  await page.goto('/movies/550')
+  await expect(page.getByText('1h 40m')).toBeVisible()
+  await expect(page.getByText('Sam', { exact: true })).toBeVisible()
   const before = await initial.json()
   expect((await request.put(path, { headers, data: before })).status()).toBe(409)
   expect((await request.put(path, { headers, data: { ...before, revision: disabled.revision } })).status()).toBe(204)

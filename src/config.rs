@@ -26,7 +26,7 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub sync: SyncConfig,
     pub instances: Vec<Instance>,
-    pub playback: Option<PlaybackConfig>,
+    pub playback: Vec<PlaybackConfig>,
     pub refetch: Option<RefetchConfig>,
     /// Present when `[media_probe]` is configured. Its presence is the enable
     /// flag; there is no separate boolean.
@@ -107,7 +107,8 @@ struct RawConfig {
     sync: RawSyncConfig,
     #[serde(default)]
     instances: Vec<RawInstance>,
-    playback: Option<RawPlaybackConfig>,
+    #[serde(default, deserialize_with = "playback_sources")]
+    playback: Vec<RawPlaybackConfig>,
     refetch: Option<RawRefetchConfig>,
     media_probe: Option<RawMediaProbeConfig>,
 }
@@ -227,6 +228,26 @@ struct RawPlaybackConfig {
     run_on_startup: bool,
 }
 
+// Accept legacy [playback] tables and saved settings with a single object or null.
+fn playback_sources<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<RawPlaybackConfig>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(
+        untagged,
+        expecting = "a playback source or list of sources with provider tautulli or jellystat"
+    )]
+    enum Sources {
+        One(RawPlaybackConfig),
+        Many(Vec<RawPlaybackConfig>),
+    }
+    Ok(match Option::<Sources>::deserialize(deserializer)? {
+        Some(Sources::One(source)) => vec![source],
+        Some(Sources::Many(sources)) => sources,
+        None => Vec::new(),
+    })
+}
+
 impl AppConfig {
     pub fn load() -> Result<Self> {
         let path = env::var("UNPOPULARR_CONFIG").unwrap_or_else(|_| DEFAULT_CONFIG_PATH.to_owned());
@@ -310,8 +331,15 @@ impl RawConfig {
 
         let playback = self
             .playback
+            .into_iter()
             .map(|raw| validate_playback(raw, get_env))
-            .transpose()?;
+            .collect::<Result<Vec<_>>>()?;
+        let mut ids = HashSet::new();
+        for entry in &playback {
+            if !ids.insert(&entry.source.id) {
+                bail!("duplicate playback source id: {}", entry.source.id);
+            }
+        }
         let media_probe = self.media_probe.map(validate_media_probe).transpose()?;
         let refetch = self
             .refetch
@@ -552,7 +580,7 @@ api_key_env = "UNPOPULARR_TEST_NORMALIZE_RADARR_KEY"
         assert_eq!(config.sync.interval.as_secs(), 21_600);
         assert_eq!(config.sync.storage_interval.as_secs(), 300);
         assert!(config.sync.run_on_startup);
-        assert!(config.playback.is_none());
+        assert!(config.playback.is_empty());
     }
 
     #[test]
@@ -662,7 +690,7 @@ api_key_env = "UNPOPULARR_TEST_PLAYBACK_RADARR_KEY"
         })
         .expect("valid config");
 
-        let playback = config.playback.expect("playback config");
+        let playback = &config.playback[0];
         assert_eq!(
             playback.source.base_url.as_str(),
             "http://localhost:8181/tautulli/"

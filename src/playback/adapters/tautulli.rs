@@ -227,12 +227,12 @@ impl PlaybackSourceClient for TautulliClient {
             if let (Some(source_row_id), Some(played_at)) = (entry.source_row_id, entry.played_at) {
                 events.push(PlaybackEvent {
                     key: content_key,
-                    source_row_id,
+                    source_row_id: source_row_id.to_string(),
                     played_at,
                     duration_seconds: entry.duration_seconds,
                     season_number: entry.season_number,
                     episode_number: entry.episode_number,
-                    user_id: entry.user_id,
+                    user_id: entry.user_id.map(|id| id.to_string()),
                     user_name: entry.user_name,
                 });
             }
@@ -646,18 +646,18 @@ mod tests {
         assert_eq!(snapshot.events.len(), 4);
 
         assert_eq!(snapshot.events[0].key, ContentKey::Movie(42));
-        assert_eq!(snapshot.events[0].source_row_id, 1);
+        assert_eq!(snapshot.events[0].source_row_id, "1");
         assert_eq!(snapshot.events[0].duration_seconds, 120);
         assert_eq!(snapshot.events[0].played_at.timestamp(), 200);
         assert_eq!(snapshot.events[0].season_number, None);
         assert_eq!(snapshot.events[0].episode_number, None);
-        assert_eq!(snapshot.events[0].user_id, Some(11));
+        assert_eq!(snapshot.events[0].user_id.as_deref(), Some("11"));
         assert_eq!(snapshot.events[0].user_name.as_deref(), Some("Alice"));
 
         // A second session of the same movie is its own event (no grouping).
         // Rows without user fields stay unattributed.
         assert_eq!(snapshot.events[1].key, ContentKey::Movie(42));
-        assert_eq!(snapshot.events[1].source_row_id, 2);
+        assert_eq!(snapshot.events[1].source_row_id, "2");
         assert_eq!(snapshot.events[1].duration_seconds, 80);
         assert_eq!(snapshot.events[1].user_id, None);
         assert_eq!(snapshot.events[1].user_name, None);
@@ -666,11 +666,11 @@ mod tests {
         // are kept, including string-typed values from Tautulli. An empty
         // friendly_name falls back to the username.
         assert_eq!(snapshot.events[2].key, ContentKey::Series(7));
-        assert_eq!(snapshot.events[2].source_row_id, 3);
+        assert_eq!(snapshot.events[2].source_row_id, "3");
         assert_eq!(snapshot.events[2].played_at.timestamp(), 300);
         assert_eq!(snapshot.events[2].season_number, Some(2));
         assert_eq!(snapshot.events[2].episode_number, Some(5));
-        assert_eq!(snapshot.events[2].user_id, Some(12));
+        assert_eq!(snapshot.events[2].user_id.as_deref(), Some("12"));
         assert_eq!(snapshot.events[2].user_name.as_deref(), Some("bob"));
 
         // Track positions are meaningless for the matrix and stay unset.
@@ -679,10 +679,10 @@ mod tests {
             snapshot.events[3].key,
             ContentKey::Artist("artist-id".to_owned())
         );
-        assert_eq!(snapshot.events[3].source_row_id, 4);
+        assert_eq!(snapshot.events[3].source_row_id, "4");
         assert_eq!(snapshot.events[3].season_number, None);
         assert_eq!(snapshot.events[3].episode_number, None);
-        assert_eq!(snapshot.events[3].user_id, Some(0));
+        assert_eq!(snapshot.events[3].user_id.as_deref(), Some("0"));
         assert_eq!(snapshot.events[3].user_name.as_deref(), Some("Local"));
     }
 
@@ -738,7 +738,7 @@ mod tests {
         assert_eq!(snapshot.unmatched_history_rows, 1);
         assert_eq!(snapshot.events.len(), 1);
         assert_eq!(snapshot.events[0].key, ContentKey::Movie(42));
-        assert_eq!(snapshot.events[0].source_row_id, 5);
+        assert_eq!(snapshot.events[0].source_row_id, "5");
         assert_eq!(snapshot.events[0].duration_seconds, 120);
         assert_eq!(snapshot.events[0].played_at.timestamp(), 200);
         // Empty, null, and whitespace-only user fields mean no attribution.
@@ -989,7 +989,7 @@ mod tests {
         assert_eq!(snapshot.matched_history_rows, 1);
         assert_eq!(snapshot.events.len(), 1);
         assert_eq!(snapshot.events[0].key, ContentKey::Movie(42));
-        assert_eq!(snapshot.events[0].source_row_id, 7);
+        assert_eq!(snapshot.events[0].source_row_id, "7");
     }
 
     #[tokio::test]

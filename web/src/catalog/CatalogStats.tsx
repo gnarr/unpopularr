@@ -64,7 +64,7 @@ export function CatalogStats({ items, hasPlayback }: { items: ContentItem[]; has
         </div>
       ) : (
         <p className="panel flex items-center p-5 text-sm text-slate-400 md:col-span-2">
-          Connect Tautulli to see never-played items and how much space they use.
+          Connect Tautulli or Jellystat to see never-played items and how much space they use.
         </p>
       )}
     </div>

@@ -30,46 +30,49 @@ export function PlaybackSyncPanel() {
         {!run ? (
           <p className="text-slate-400">No playback sync has run yet.</p>
         ) : (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <StatusChip status={run.status} />
-              <span className="text-slate-400">
-                Started{' '}
-                <span className="text-slate-200" title={absoluteTime(run.startedAt)}>
-                  {relativeTime(run.startedAt)}
+          (run.sources ?? [run]).map(run => (
+            <div key={run.id} className="space-y-2 py-2">
+              <h3 className="font-medium text-slate-200">{run.sourceId}</h3>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <StatusChip status={run.status} />
+                <span className="text-slate-400">
+                  Started{' '}
+                  <span className="text-slate-200" title={absoluteTime(run.startedAt)}>
+                    {relativeTime(run.startedAt)}
+                  </span>
                 </span>
-              </span>
-              <span className="text-slate-400">
-                Duration:{' '}
-                <span className="text-slate-200">
-                  {run.completedAt
-                    ? formatDuration(elapsedSeconds(run.startedAt, run.completedAt))
-                    : 'in progress'}
+                <span className="text-slate-400">
+                  Duration:{' '}
+                  <span className="text-slate-200">
+                    {run.completedAt
+                      ? formatDuration(elapsedSeconds(run.startedAt, run.completedAt))
+                      : 'in progress'}
+                  </span>
                 </span>
-              </span>
-            </div>
-            <div className="flex gap-4 text-slate-400">
-              <span>
-                Matched{' '}
-                <span className="tabular-nums text-slate-200">
-                  {run.matchedHistoryRows.toLocaleString()}
+              </div>
+              <div className="flex gap-4 text-slate-400">
+                <span>
+                  Matched{' '}
+                  <span className="tabular-nums text-slate-200">
+                    {run.matchedHistoryRows.toLocaleString()}
+                  </span>
                 </span>
-              </span>
-              <span
-                title={run.unmatchedHistoryRows > 0 ? 'Unmatched rows make a run partial' : undefined}
-              >
-                Unmatched{' '}
                 <span
-                  className={`tabular-nums ${
-                    run.unmatchedHistoryRows > 0 ? 'text-amber-300' : 'text-slate-200'
-                  }`}
+                  title={run.unmatchedHistoryRows > 0 ? 'Unmatched rows make a run partial' : undefined}
                 >
-                  {run.unmatchedHistoryRows.toLocaleString()}
+                  Unmatched{' '}
+                  <span
+                    className={`tabular-nums ${
+                      run.unmatchedHistoryRows > 0 ? 'text-amber-300' : 'text-slate-200'
+                    }`}
+                  >
+                    {run.unmatchedHistoryRows.toLocaleString()}
+                  </span>
                 </span>
-              </span>
+              </div>
+              {run.error && <p className="text-red-300">{run.error}</p>}
             </div>
-            {run.error && <p className="text-red-300">{run.error}</p>}
-          </div>
+          ))
         )}
         {start.isError && (
           <p className="mt-3 text-red-300">

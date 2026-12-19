@@ -8,8 +8,8 @@ use sqlx::{Row, SqlitePool};
 use crate::catalog::{
     ArtistAlbumFile, ArtistDetailsSources, ArtistSource, CatalogPlayback, CatalogRepository,
     CatalogSources, DailyPlayback, InstanceReference, ItemPlayback, MovieDetailsSources,
-    MovieSource, PlaybackMetrics, SeriesDetailsSources, SeriesEpisodeFile, SeriesEpisodePlayback,
-    SeriesSeasonFiles, SeriesSource, UserPlayback,
+    MovieSource, PlaybackMetrics, PlaybackUserId, SeriesDetailsSources, SeriesEpisodeFile,
+    SeriesEpisodePlayback, SeriesSeasonFiles, SeriesSource, UserPlayback,
 };
 
 /// Distinct UTC days with playback per item, the popularity score's input.
@@ -81,8 +81,6 @@ impl SqliteCatalogRepository {
         .await?)
     }
 
-    /// The stored aggregate for one item, assuming a single playback source
-    /// (a config invariant today).
     async fn playback_snapshot(
         &self,
         content_type: &str,
@@ -91,7 +89,7 @@ impl SqliteCatalogRepository {
         sqlx::query(
             r#"
             SELECT play_count, play_duration_seconds, last_played_at
-            FROM playback_snapshots
+            FROM combined_playback
             WHERE content_type = ?1 AND content_id = ?2
             "#,
         )
@@ -179,11 +177,12 @@ impl SqliteCatalogRepository {
     ) -> Result<Vec<UserPlayback>> {
         sqlx::query(
             r#"
-            SELECT events.user_id, events.user_name,
+            SELECT events.source_id, sources.provider, events.user_id, events.user_name,
                    COUNT(*) AS play_count,
                    COALESCE(SUM(events.duration_seconds), 0) AS play_duration_seconds,
                    MAX(events.played_at) AS last_played_at
             FROM playback_events AS events
+            JOIN playback_sources AS sources ON sources.id = events.source_id
             LEFT JOIN playback_legacy_snapshots AS legacy
                 ON legacy.source_id = events.source_id
                AND legacy.content_type = events.content_type
@@ -194,7 +193,7 @@ impl SqliteCatalogRepository {
                   legacy.source_id IS NULL
                   OR events.played_at > legacy.covered_until
               )
-            GROUP BY events.user_id
+            GROUP BY events.source_id, events.user_id
             ORDER BY play_count DESC, last_played_at DESC, events.user_id
             "#,
         )
@@ -205,7 +204,13 @@ impl SqliteCatalogRepository {
         .into_iter()
         .map(|row| {
             Ok(UserPlayback {
-                user_id: row.try_get("user_id")?,
+                source_id: row.try_get("source_id")?,
+                user_id: match row.try_get::<&str, _>("provider")? {
+                    "tautulli" => {
+                        PlaybackUserId::Numeric(row.try_get::<&str, _>("user_id")?.parse()?)
+                    }
+                    _ => PlaybackUserId::Text(row.try_get("user_id")?),
+                },
                 user_name: row.try_get("user_name")?,
                 playback: PlaybackMetrics {
                     play_count: row.try_get("play_count")?,
@@ -366,7 +371,7 @@ impl CatalogRepository for SqliteCatalogRepository {
                 r#"
                 SELECT content_type, content_id, play_count, play_duration_seconds,
                        last_played_at
-                FROM playback_snapshots
+                FROM combined_playback
                 "#,
             )
             .fetch_all(&self.pool)
@@ -874,7 +879,7 @@ mod tests {
 
         assert_eq!(users.len(), 2);
         // Alice leads with two live plays and reports her latest display name.
-        assert_eq!(users[0].user_id, 7);
+        assert_eq!(users[0].user_id, super::PlaybackUserId::Numeric(7));
         assert_eq!(users[0].user_name.as_deref(), Some("Alicia"));
         assert_eq!(users[0].playback.play_count, 2);
         assert_eq!(users[0].playback.play_duration_seconds, 150);
@@ -885,9 +890,24 @@ mod tests {
                 .map(|played| played.to_rfc3339()),
             Some("2024-01-22T00:00:00+00:00".to_owned())
         );
-        assert_eq!(users[1].user_id, 0);
+        assert_eq!(users[1].user_id, super::PlaybackUserId::Numeric(0));
         assert_eq!(users[1].user_name.as_deref(), Some("Local"));
         assert_eq!(users[1].playback.play_count, 1);
+
+        seed(
+            &pool,
+            "INSERT INTO playback_sources (id,provider) VALUES ('jf','jellystat')",
+        )
+        .await;
+        seed(&pool,"INSERT INTO playback_events (source_id,source_row_id,content_type,content_id,played_at,duration_seconds,user_id,user_name)
+            VALUES ('jf','1','movie','42','2024-01-21T00:00:00Z',30,'7','Sam')").await;
+        let users = repository
+            .user_playback("movie", "42")
+            .await
+            .expect("combined users");
+        assert_eq!(users.len(), 3);
+        assert_eq!(users[2].source_id, "jf");
+        assert_eq!(users[2].user_id, super::PlaybackUserId::Text("7".into()));
     }
 
     async fn seed(pool: &SqlitePool, sql: &'static str) {

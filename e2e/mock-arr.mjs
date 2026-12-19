@@ -131,6 +131,14 @@ createServer((req, res) => {
   if (url.pathname === '/radarr/api/v3/movie') return respond(movies)
   if (url.pathname === '/lidarr/api/v1/artist') return respond(artists)
   if (url.pathname === '/lidarr/api/v1/album') return respond(albums)
+  if (req.headers['x-api-token'] === 'secret') {
+    if (url.pathname === '/js/api/getLibraries') return respond([{ Id: 'movies' }])
+    if (url.pathname === '/js/api/getLibraryItems') return respond([{ Id: 'm', Type: 'Movie', Name: 'Mock Movie', ProductionYear: 1999 }])
+    if (url.pathname === '/js/stats/getAllUserActivity') return respond([{ UserId: '1', UserName: 'Sam' }])
+    if (url.pathname === '/js/api/getUserHistory') return respond({
+      pages: 1, results: [{ Id: '4', NowPlayingItemId: 'm', PlaybackDuration: 600, ActivityDateInserted: '2026-01-01T12:00:00Z' }],
+    })
+  }
   if (url.pathname === '/taut/api/v2') {
     const cmd = url.searchParams.get('cmd')
     if (cmd === 'get_server_info' && url.searchParams.get('apikey') === 'secret') return respond(envelope({}))
