@@ -12,13 +12,26 @@ interval_seconds = 21600
 run_on_startup = true
 
 # Optional. Tautulli must already be monitoring the Plex server.
-[playback]
+[[playback]]
 id = "plex-main"
 provider = "tautulli"
 base_url = "http://tautulli:8181"
 api_key_env = "TAUTULLI_API_KEY"
 interval_seconds = 21600
 run_on_startup = true
+
+# Add one entry per Jellystat server alongside or in place of Tautulli.
+# [[playback]]
+# id = "jellyfin"
+# provider = "jellystat"
+# base_url = "http://jellystat:3000"
+# api_key_env = "JELLYSTAT_API_KEY"
+#
+# [[playback]]
+# id = "emby"
+# provider = "jellystat"
+# base_url = "http://jellystat-emby:3000"
+# api_key_env = "EMBY_JELLYSTAT_API_KEY"
 
 # Optional. Enables the filesystem probe: unpopularr stats your media files and
 # uses the oldest file timestamp when it predates the date the *arr app reports,

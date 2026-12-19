@@ -13,7 +13,7 @@ pub trait PlaybackSourceClient: Send + Sync {
 
 #[async_trait]
 pub trait PlaybackRepository: Send + Sync {
-    async fn reconcile_source(&self, source: Option<&PlaybackSource>) -> Result<()>;
+    async fn reconcile_sources(&self, sources: &[&PlaybackSource]) -> Result<()>;
 
     async fn recover_interrupted_syncs(&self, completed_at: DateTime<Utc>) -> Result<()>;
 
@@ -42,5 +42,5 @@ pub trait PlaybackRepository: Send + Sync {
         completed_at: DateTime<Utc>,
     ) -> Result<PlaybackSyncRun>;
 
-    async fn active_or_latest_sync(&self) -> Result<Option<PlaybackSyncRun>>;
+    async fn active_or_latest_sync(&self, source_id: &str) -> Result<Option<PlaybackSyncRun>>;
 }

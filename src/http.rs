@@ -15,7 +15,10 @@ use crate::{
     catalog::{CatalogService, adjusted_reclaim},
     collection::{StartSync, SyncService, SyncTrigger, adapters::arr::cleanup::Preview},
     instances::{Instance, InstanceKind},
-    playback::{PlaybackService, PlaybackSyncTrigger, StartPlaybackSync},
+    playback::{
+        PlaybackService, PlaybackSyncRun, PlaybackSyncStatus, PlaybackSyncTrigger,
+        StartPlaybackSync,
+    },
     refetch::RefetchRepository,
     web_assets::spa_fallback,
 };
@@ -25,14 +28,14 @@ pub struct AppState {
     pub shutdown: tokio_util::sync::CancellationToken,
     pub catalog: CatalogService,
     pub sync: SyncService,
-    pub playback: Option<PlaybackService>,
+    pub playback: Vec<PlaybackService>,
     pub refetch: Option<RefetchRepository>,
     /// Configured instances, used to serve browser-facing deep-link URLs.
     pub instances: Arc<Vec<Instance>>,
 }
 
 pub fn router(state: AppState) -> Router {
-    let playback_enabled = state.playback.is_some();
+    let playback_enabled = !state.playback.is_empty();
     let api = Router::new()
         .route(
             "/v1/version",
@@ -405,33 +408,51 @@ async fn sync_status(State(state): State<Arc<AppState>>) -> Response {
 }
 
 async fn start_playback_sync(State(state): State<Arc<AppState>>) -> Response {
-    let Some(playback) = &state.playback else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match playback.start(PlaybackSyncTrigger::Manual).await {
-        Ok(StartPlaybackSync::Started(run)) => (StatusCode::ACCEPTED, Json(run)).into_response(),
-        Ok(StartPlaybackSync::AlreadyRunning(Some(run))) => {
-            (StatusCode::CONFLICT, Json(run)).into_response()
+    let mut runs = Vec::new();
+    let mut status = StatusCode::CONFLICT;
+    for service in &state.playback {
+        match service.start(PlaybackSyncTrigger::Manual).await {
+            Ok(StartPlaybackSync::Started(run)) => {
+                status = StatusCode::ACCEPTED;
+                runs.push(run);
+            }
+            Ok(StartPlaybackSync::AlreadyRunning(run)) => runs.extend(run),
+            Err(error) => return internal_error(error),
         }
-        Ok(StartPlaybackSync::AlreadyRunning(None)) => (
-            StatusCode::CONFLICT,
-            Json(ErrorResponse {
-                error: "a playback sync is already running",
-            }),
-        )
-            .into_response(),
-        Err(error) => internal_error(error),
     }
+    (status, playback_response(runs)).into_response()
 }
 
 async fn playback_sync_status(State(state): State<Arc<AppState>>) -> Response {
-    let Some(playback) = &state.playback else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match playback.active_or_latest().await {
-        Ok(Some(run)) => Json(run).into_response(),
-        Ok(None) => StatusCode::NO_CONTENT.into_response(),
-        Err(error) => internal_error(error),
+    let mut runs = Vec::new();
+    for service in &state.playback {
+        match service.active_or_latest().await {
+            Ok(run) => runs.extend(run),
+            Err(error) => return internal_error(error),
+        }
+    }
+    playback_response(runs)
+}
+
+fn playback_response(runs: Vec<PlaybackSyncRun>) -> Response {
+    // Keep the active/latest run at the top level for existing clients and polling.
+    #[derive(Serialize)]
+    struct Status<'a> {
+        #[serde(flatten)]
+        latest: &'a PlaybackSyncRun,
+        sources: &'a [PlaybackSyncRun],
+    }
+    match runs
+        .iter()
+        .max_by_key(|run| (run.status == PlaybackSyncStatus::Running, run.id))
+    {
+        None => StatusCode::NO_CONTENT.into_response(),
+        Some(run) if runs.len() == 1 => Json(run).into_response(),
+        Some(latest) => Json(Status {
+            latest,
+            sources: &runs,
+        })
+        .into_response(),
     }
 }
 
@@ -568,7 +589,7 @@ mod tests {
                 Duration::from_secs(300),
                 None,
             ),
-            playback: None,
+            playback: vec![],
             instances: Arc::new(Vec::new()),
         });
 
@@ -715,7 +736,7 @@ mod tests {
                 Duration::from_secs(300),
                 None,
             ),
-            playback: None,
+            playback: vec![],
             instances: Arc::new(Vec::new()),
         });
         let response = disabled
@@ -754,7 +775,7 @@ mod tests {
         });
         let playback_repository = Arc::new(SqlitePlaybackRepository::new(pool));
         playback_repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile playback");
         let playback_port: Arc<dyn PlaybackRepository> = playback_repository;
@@ -769,11 +790,11 @@ mod tests {
                 Duration::from_secs(300),
                 None,
             ),
-            playback: Some(PlaybackService::new(
+            playback: vec![PlaybackService::new(
                 playback_port,
                 Arc::new(TautulliClient::new().expect("Tautulli client")),
                 source,
-            )),
+            )],
             instances: Arc::new(Vec::new()),
         });
 
@@ -867,7 +888,7 @@ mod tests {
                 Duration::from_secs(300),
                 None,
             ),
-            playback: None,
+            playback: vec![],
             instances: Arc::new(Vec::new()),
         };
         (state, pool)
@@ -1027,7 +1048,7 @@ mod tests {
                 Duration::from_secs(300),
                 None,
             ),
-            playback: None,
+            playback: vec![],
             instances,
         });
 
@@ -1361,6 +1382,7 @@ mod tests {
                     .find(|item| item["contentType"] == content_type)
                     .expect("listed item");
                 let (_, details) = get_json(app, detail_uri).await;
+                assert_eq!(listed["playback"], details["playback"], "{content_type}");
                 let score = |item: &Value| {
                     (
                         item["popularityScore"].clone(),
@@ -1383,7 +1405,19 @@ mod tests {
             .expect("insert playback source");
         assert!(scores(&app).await.iter().all(|score| *score == unavailable));
 
-        sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ?")
+        sqlx::query("INSERT INTO playback_sources (id, provider, last_successful_sync_at) VALUES ('jf','jellystat',?)")
+            .bind(chrono::Utc::now())
+            .execute(&pool)
+            .await
+            .expect("sync Jellystat before Tautulli");
+        let video_only = scores(&app).await;
+        assert_eq!(video_only[0].0, 0);
+        assert_eq!(video_only[1].0, 0);
+        assert_eq!(video_only[2], unavailable);
+        let (_, artist) = get_json(&app, items[2].2).await;
+        assert!(artist["playback"].is_null());
+
+        sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ? WHERE id = 'plex'")
             .bind(chrono::Utc::now())
             .execute(&pool)
             .await
@@ -1602,7 +1636,7 @@ mod tests {
             details["userPlayback"],
             serde_json::json!([
                 {
-                    "userId": 11,
+                    "sourceId": "plex", "userId": 11,
                     "userName": "alice",
                     "playback": {
                         "playCount": 2,

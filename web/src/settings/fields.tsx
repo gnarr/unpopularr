@@ -28,7 +28,7 @@ export interface Settings {
     database: { path: string }
     instances: Library[]
     sync: Schedule & { storage_interval_seconds: number }
-    playback: (Service & Schedule & { provider: 'tautulli' }) | null
+    playback: (Service & Schedule & { provider: 'tautulli' | 'jellystat' })[]
     refetch: {
       search_interval_seconds: number
       retry_interval_seconds: number

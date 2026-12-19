@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -23,33 +21,29 @@ impl SqlitePlaybackRepository {
 
 #[async_trait]
 impl PlaybackRepository for SqlitePlaybackRepository {
-    async fn reconcile_source(&self, source: Option<&PlaybackSource>) -> Result<()> {
+    async fn reconcile_sources(&self, sources: &[&PlaybackSource]) -> Result<()> {
         let mut transaction = self.pool.begin().await?;
-        let configured_ids = source
-            .map(|source| HashSet::from([source.id.as_str()]))
-            .unwrap_or_default();
-        let existing_ids = sqlx::query("SELECT id FROM playback_sources")
-            .fetch_all(&mut *transaction)
-            .await?
-            .into_iter()
-            .map(|row| row.try_get::<String, _>("id"))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        for id in existing_ids {
-            if !configured_ids.contains(id.as_str()) {
+        let existing =
+            sqlx::query_as::<_, (String, String)>("SELECT id, provider FROM playback_sources")
+                .fetch_all(&mut *transaction)
+                .await?;
+        for (id, provider) in existing {
+            if !sources
+                .iter()
+                .any(|s| s.id == id && s.provider.as_str() == provider)
+            {
                 sqlx::query("DELETE FROM playback_sources WHERE id = ?")
                     .bind(id)
                     .execute(&mut *transaction)
                     .await?;
             }
         }
-
-        if let Some(source) = source {
+        for source in sources {
             sqlx::query(
                 r#"
                 INSERT INTO playback_sources (id, provider)
                 VALUES (?, ?)
-                ON CONFLICT(id) DO UPDATE SET provider = excluded.provider
+                ON CONFLICT(id) DO NOTHING
                 "#,
             )
             .bind(&source.id)
@@ -138,12 +132,7 @@ impl PlaybackRepository for SqlitePlaybackRepository {
         .execute(&mut *transaction)
         .await?;
 
-        // Accumulate individual sessions. Re-syncing a Tautulli row that we have
-        // already stored is idempotent, so history survives Tautulli purges. The
-        // conflict update backfills season/episode positions and the watching
-        // user onto rows stored before those columns existed, but never clears
-        // stored values when Tautulli later omits them for the same row. A
-        // re-sent user_name overwrites, so display names follow Plex renames.
+        // Keep purged sessions and backfill missing fields without clearing known values.
         for event in &snapshot.events {
             sqlx::query(
                 r#"
@@ -165,14 +154,14 @@ impl PlaybackRepository for SqlitePlaybackRepository {
                 "#,
             )
             .bind(&source.id)
-            .bind(event.source_row_id)
+            .bind(&event.source_row_id)
             .bind(event.key.content_type())
             .bind(event.key.content_id())
             .bind(event.played_at)
             .bind(event.duration_seconds)
             .bind(event.season_number)
             .bind(event.episode_number)
-            .bind(event.user_id)
+            .bind(&event.user_id)
             .bind(&event.user_name)
             .execute(&mut *transaction)
             .await?;
@@ -301,15 +290,16 @@ impl PlaybackRepository for SqlitePlaybackRepository {
             .context("failed playback sync run was not found")
     }
 
-    async fn active_or_latest_sync(&self) -> Result<Option<PlaybackSyncRun>> {
+    async fn active_or_latest_sync(&self, source_id: &str) -> Result<Option<PlaybackSyncRun>> {
         let id = sqlx::query(
             r#"
             SELECT id
-            FROM playback_sync_runs
+            FROM playback_sync_runs WHERE source_id = ?
             ORDER BY (status = 'running') DESC, id DESC
             LIMIT 1
             "#,
         )
+        .bind(source_id)
         .fetch_optional(&self.pool)
         .await?
         .map(|row| row.try_get::<i64, _>("id"))
@@ -402,7 +392,7 @@ mod tests {
     ) -> PlaybackEvent {
         PlaybackEvent {
             key,
-            source_row_id,
+            source_row_id: source_row_id.to_string(),
             played_at: DateTime::from_timestamp(played_at_secs, 0).expect("timestamp"),
             duration_seconds,
             season_number: None,
@@ -426,7 +416,7 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool.clone());
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         let run = repository
@@ -467,7 +457,7 @@ mod tests {
 
         // Removing the source cascades both the events and the derived snapshot.
         repository
-            .reconcile_source(None)
+            .reconcile_sources(&[])
             .await
             .expect("remove source");
         let event_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM playback_events")
@@ -488,7 +478,7 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool.clone());
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
 
@@ -576,7 +566,7 @@ mod tests {
         let legacy_last_played = DateTime::from_timestamp(200, 0).expect("timestamp");
 
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ? WHERE id = ?")
@@ -659,7 +649,7 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool.clone());
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
 
@@ -738,13 +728,13 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool.clone());
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
 
         let user = || async {
             sqlx::query_as::<_, (Option<i64>, Option<String>)>(
-                "SELECT user_id, user_name FROM playback_events WHERE source_row_id = 1",
+                "SELECT CAST(user_id AS INTEGER), user_name FROM playback_events WHERE source_row_id = 1",
             )
             .fetch_one(&pool)
             .await
@@ -773,7 +763,7 @@ mod tests {
 
         // Re-syncing the same Tautulli row with a user backfills in place.
         sync(vec![PlaybackEvent {
-            user_id: Some(7),
+            user_id: Some("7".into()),
             user_name: Some("Alice".to_owned()),
             ..event(1, ContentKey::Movie(1), 100, 60)
         }])
@@ -782,7 +772,7 @@ mod tests {
 
         // A rename in Plex re-sends every row with the new display name.
         sync(vec![PlaybackEvent {
-            user_id: Some(7),
+            user_id: Some("7".into()),
             user_name: Some("Alicia".to_owned()),
             ..event(1, ContentKey::Movie(1), 100, 60)
         }])
@@ -806,7 +796,7 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool.clone());
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         let successful = repository
@@ -851,7 +841,7 @@ mod tests {
         let repository = SqlitePlaybackRepository::new(pool);
         let source = source("plex");
         repository
-            .reconcile_source(Some(&source))
+            .reconcile_sources(&[&source])
             .await
             .expect("reconcile");
         repository
@@ -864,7 +854,7 @@ mod tests {
             .await
             .expect("recover");
         let run = repository
-            .active_or_latest_sync()
+            .active_or_latest_sync(&source.id)
             .await
             .expect("load run")
             .expect("run");

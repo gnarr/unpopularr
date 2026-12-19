@@ -30,8 +30,9 @@ export interface DailyPlayback {
 // One watching user's playback of an item, most plays first. Plays the backend
 // can't attribute to a user are reported via `unknownUserPlayCount` instead.
 export interface UserPlayback {
-  // Tautulli's stable per-user id (0 is the local Plex user).
-  userId: number
+  // Older offline responses predate support for multiple sources.
+  sourceId?: string
+  userId: number | string
   // Display name from the user's most recent session; null when the source
   // never reported one.
   userName: string | null
@@ -256,6 +257,7 @@ export interface SyncRun {
 }
 
 export interface PlaybackSyncRun {
+  sources?: PlaybackSyncRun[]
   id: number
   sourceId: string
   trigger: SyncTrigger

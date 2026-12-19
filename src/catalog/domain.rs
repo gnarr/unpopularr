@@ -32,7 +32,8 @@ pub struct CatalogSources {
 
 #[derive(Clone, Debug, Default)]
 pub struct CatalogPlayback {
-    pub available: bool,
+    pub video_available: bool,
+    pub artist_available: bool,
     pub movies: BTreeMap<i64, ItemPlayback>,
     pub series: BTreeMap<i64, ItemPlayback>,
     pub artists: BTreeMap<String, ItemPlayback>,
@@ -79,6 +80,13 @@ pub struct DailyPlayback {
     pub play_duration_seconds: i64,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum PlaybackUserId {
+    Numeric(i64),
+    Text(String),
+}
+
 /// Read-time playback aggregate for one watching user of one item, computed
 /// from `playback_events` grouped by user. Rows arrive ordered by play count,
 /// then recency. Plays without a user (events stored before user tracking and
@@ -87,8 +95,8 @@ pub struct DailyPlayback {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserPlayback {
-    /// Tautulli's stable per-user id (0 is the local Plex user).
-    pub user_id: i64,
+    pub source_id: String,
+    pub user_id: PlaybackUserId,
     /// Display name from the user's most recent event; `None` when the source
     /// never reported one.
     pub user_name: Option<String>,
@@ -476,16 +484,10 @@ pub fn aggregate(mut sources: CatalogSources, today: NaiveDate) -> Vec<ContentIt
     sources.series.sort_by_key(|source| source.config_order);
     sources.artists.sort_by_key(|source| source.config_order);
     let playback = sources.playback;
-    let summarize = |item: Option<&ItemPlayback>, added_at, size_on_disk_bytes| {
-        let metrics = playback_metrics(
-            playback.available,
-            item.and_then(|item| item.metrics.as_ref()),
-        );
-        let popularity_score = popularity(
-            playback.available,
-            item.map_or(&[], |item| &item.active_days),
-            today,
-        );
+    let summarize = |available, item: Option<&ItemPlayback>, added_at, size_on_disk_bytes| {
+        let metrics = playback_metrics(available, item.and_then(|item| item.metrics.as_ref()));
+        let popularity_score =
+            popularity(available, item.map_or(&[], |item| &item.active_days), today);
         let reclaim_score = reclaim_score(
             popularity_score,
             metrics.as_ref(),
@@ -571,6 +573,7 @@ pub fn aggregate(mut sources: CatalogSources, today: NaiveDate) -> Vec<ContentIt
     let mut content = Vec::with_capacity(movies.len() + series.len() + artists.len());
     content.extend(movies.into_iter().filter_map(|(tmdb_id, movie)| {
         let (metrics, popularity_score, reclaim_score) = summarize(
+            playback.video_available,
             playback.movies.get(&tmdb_id),
             movie.added_at,
             movie.size_on_disk_bytes,
@@ -590,6 +593,7 @@ pub fn aggregate(mut sources: CatalogSources, today: NaiveDate) -> Vec<ContentIt
     }));
     content.extend(series.into_iter().filter_map(|(tvdb_id, series)| {
         let (metrics, popularity_score, reclaim_score) = summarize(
+            playback.video_available,
             playback.series.get(&tvdb_id),
             series.added_at,
             series.size_on_disk_bytes,
@@ -610,6 +614,7 @@ pub fn aggregate(mut sources: CatalogSources, today: NaiveDate) -> Vec<ContentIt
     }));
     content.extend(artists.into_iter().filter_map(|(music_brainz_id, artist)| {
         let (metrics, popularity_score, reclaim_score) = summarize(
+            playback.artist_available,
             playback.artists.get(&music_brainz_id),
             artist.added_at,
             artist.size_on_disk_bytes,
@@ -1303,7 +1308,8 @@ mod tests {
             CatalogSources {
                 movies: vec![movie.clone()],
                 playback: CatalogPlayback {
-                    available: true,
+                    video_available: true,
+                    artist_available: true,
                     ..CatalogPlayback::default()
                 },
                 ..CatalogSources::default()
@@ -1322,7 +1328,8 @@ mod tests {
             CatalogSources {
                 movies: vec![movie],
                 playback: CatalogPlayback {
-                    available: true,
+                    video_available: true,
+                    artist_available: true,
                     movies: BTreeMap::from([(
                         10,
                         ItemPlayback {
@@ -1398,7 +1405,8 @@ mod tests {
         assert!(unavailable.values().all(Option::is_none));
 
         let idle = popularity_by_type(CatalogPlayback {
-            available: true,
+            video_available: true,
+            artist_available: true,
             ..CatalogPlayback::default()
         });
         assert!(idle.values().all(|score| *score == Some(0)));
@@ -1411,7 +1419,8 @@ mod tests {
             active_days: vec![today(), today() - chrono::Days::new(180)],
         };
         let scores = popularity_by_type(CatalogPlayback {
-            available: true,
+            video_available: true,
+            artist_available: true,
             movies: BTreeMap::from([(10, played())]),
             series: BTreeMap::from([(1, played())]),
             artists: BTreeMap::from([("artist-1".to_owned(), played())]),
@@ -1534,7 +1543,8 @@ mod tests {
                     series: vec![series(added_at)],
                     artists: vec![artist(added_at)],
                     playback: CatalogPlayback {
-                        available: true,
+                        video_available: true,
+                        artist_available: true,
                         movies: BTreeMap::from([(10, played())]),
                         series: BTreeMap::from([(1, played())]),
                         artists: BTreeMap::from([("artist-1".to_owned(), played())]),
@@ -2074,7 +2084,10 @@ mod tests {
                         .into_iter()
                         .enumerate()
                         .map(|(index, count)| UserPlayback {
-                            user_id: i64::try_from(index).expect("small index"),
+                            source_id: "plex".into(),
+                            user_id: super::PlaybackUserId::Numeric(
+                                i64::try_from(index).expect("small index"),
+                            ),
                             user_name: Some(format!("User {index}")),
                             playback: PlaybackMetrics {
                                 play_count: count,

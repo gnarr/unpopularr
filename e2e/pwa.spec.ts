@@ -29,10 +29,19 @@ test('serves an installable app and browses saved catalog and detail pages offli
   await expect.poll(() => saved('/api/v1/movies/550')).toBe(true)
   expect(await saved('/api/v1/sync')).toBe(false)
 
+  // Simulate an offline movie response cached before playback supported multiple sources.
+  await page.evaluate(async () => {
+    const cache = await caches.open('unpopularr-library-v1')
+    const path = '/api/v1/movies/550'
+    const movie = await (await cache.match(path))!.json()
+    for (const user of movie.userPlayback) delete user.sourceId
+    await cache.put(path, Response.json(movie))
+  })
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByText('You’re offline.', { exact: false })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Mock Movie' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Alice (Tautulli)' })).toBeVisible()
   await page.getByRole('link', { name: /Back to catalog/ }).click()
   await expect(page.getByRole('link', { name: 'Mock Movie' })).toBeVisible()
 

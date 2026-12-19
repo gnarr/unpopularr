@@ -3,7 +3,7 @@
 Unpopularr is a self-hosted media analytics backend. It imports Sonarr, Radarr,
 and Lidarr libraries into SQLite and exposes a combined view of content that
 has files. It can optionally import aggregate playback analytics from
-Tautulli.
+Tautulli and Jellystat.
 
 Multiple instances of each application are supported. Movies are combined by
 TMDB ID, series by TVDB ID, and artists by MusicBrainz ID. Disk sizes and file
@@ -15,7 +15,7 @@ Requirements:
 
 - Rust 1.94 or newer
 - Sonarr v3 API, Radarr v3 API, and/or Lidarr v1 API access
-- Optional Tautulli API access for Plex playback analytics
+- Optional API access to Tautulli (Plex) or Jellystat (Jellyfin and Emby)
 
 For a new local installation, build the UI with `npm ci --prefix web` and
 `npm run build --prefix web`, then start `cargo run`. Without a config file,
@@ -81,15 +81,32 @@ internal URL that bypasses it or configure the proxy to bypass authentication
 for that instance's `/api/` routes. Unpopularr deliberately does not follow
 redirects so API keys cannot be forwarded to another host.
 
-The optional `[playback]` configuration supports one Tautulli source. Its
-`base_url` must also reach the API directly. Unpopularr periodically reads all
-history retained by Tautulli and stores each playback session's timestamp,
-duration, position within a series, and watching user (Tautulli user id and
-display name), keyed by movie, series, or artist. It does not retain devices,
-IP addresses, or what was played beyond those fields.
+### Playback sources
 
-Tautulli can only report history recorded while it was installed and running.
-It cannot retroactively import older Plex playback history.
+In **Settings → Playback**, add Tautulli for Plex and one Jellystat connection
+for each Jellyfin or Emby server. Use the statistics service's API key and
+direct base URL. Test each connection, save, then run a library sync followed
+by a playback sync in **Activity**.
+
+For file-based setup, see [config.example.toml](config.example.toml). A single
+`[playback]` table still works. To add another source, change the first header
+to `[[playback]]` and append another `[[playback]]` table. Give each connection
+a unique, stable ID. Removing a connection or changing its ID or provider
+deletes its imported history. Configure each history only once to avoid
+counting the same plays twice.
+
+Jellystat imports individual sessions for users listed by Jellystat. It
+matches movies and series to Radarr and Sonarr by media type, case-insensitive
+title and production year. Missing or ambiguous matches, including titles
+with different translations, appear as unmatched. Jellystat music playback
+is unsupported. Tautulli continues to match movies, series and artists by
+external ID.
+
+Each source has its own schedule. Counts and durations add across sources,
+the latest play sets recency, and a UTC day counts once for popularity.
+User IDs are scoped to their source. Unpopularr keeps session IDs, timestamps,
+durations, episode positions, user IDs and display names. It retains imported
+sessions even if the source later purges them.
 
 ### Media age
 
@@ -178,7 +195,7 @@ Unpopularr needs no write access to your media.
 
 ### Popularity score
 
-With playback configured, every movie, series, and artist carries a popularity
+With a compatible playback source, each movie, series, or artist carries a popularity
 score from 0 to 100. It answers "is anyone using this?" from playback history,
 so you can spot candidates for cleanup. It never deletes or changes anything.
 
@@ -212,9 +229,8 @@ happened on a day. Movies, series, and artists use the same formula; for a
 series every episode play counts toward the series, for an artist every track.
 Plays without a known user count like any other.
 
-It only knows what Tautulli recorded. A score of 0 on media older than your
-Tautulli install means "no recorded playback", not proof that nobody watched
-it. Without a configured and successfully synced playback source the score is
+A score of 0 means there is no recorded activity contributing to the score.
+Plays before monitoring began may be missing. Without a configured and successfully synced playback source the score is
 `null` (unavailable), never 0.
 
 Aggregate playback imported before individual sessions were stored (the legacy
@@ -289,8 +305,8 @@ The score is `null` (unknown) rather than a guess when an input is missing:
 - playback reports plays but no last-played time (some legacy aggregates)
 
 Never-played content with known playback counts as fully idle. As with
-popularity, "never played" means "no playback Tautulli recorded", so media
-older than your Tautulli history can look more idle than it really is.
+popularity, "never played" means "no recorded playback", so media
+older than your playback history can look more idle than it really is.
 
 ### Refetch score
 
@@ -464,8 +480,9 @@ Only aggregated entries with at least one file are returned.
 ]
 ```
 
-`playback` is `null` when playback collection is disabled or no playback sync
-has completed successfully. After a successful sync, content with no matched
+`playback` is `null` until a source supporting that content type syncs successfully.
+Artist playback, popularity and reclaim scores stay unknown until Tautulli
+syncs. After a compatible source syncs, content with no matched
 history has zero counts and a `null` `lastPlayedAt`.
 
 `popularityScore` follows the same rule: `null` while playback is unavailable,
@@ -510,8 +527,8 @@ its previous snapshot remains available and the overall run is marked
 POST /api/v1/playback/sync
 ```
 
-Returns `202 Accepted` with the running playback sync. If one is already
-running, returns `409 Conflict`.
+Starts every idle playback source. Returns `202 Accepted` if any started
+and `409 Conflict` if all were already running.
 
 ### Get playback sync status
 
@@ -521,11 +538,13 @@ GET /api/v1/playback/sync
 
 Returns the active or most recent playback sync, including matched and
 unmatched history-row counts. Returns `204 No Content` before the first run.
-These routes are absent when `[playback]` is not configured.
+When multiple sources have runs, both routes include a `sources` array with
+each source’s active or latest run. These routes are absent when no playback
+sources are configured.
 
 Playback snapshots are replaced atomically. Source, parsing, and persistence
 failures preserve the last successful snapshot. A run is `partial` when some
-relevant history cannot be matched through TMDB, TVDB, or MusicBrainz IDs, and
+relevant history cannot be matched to content, and
 `failed` when relevant history exists but none of it can be matched.
 
 ### Refetch results and calculation requests

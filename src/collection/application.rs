@@ -121,6 +121,10 @@ impl SyncService {
         Ok(StartSync::Started(run))
     }
 
+    pub async fn wait_for_sync(&self) {
+        drop(self.sync_lock.lock().await);
+    }
+
     pub async fn active_or_latest(&self) -> Result<Option<SyncRun>> {
         self.repository.active_or_latest_sync().await
     }

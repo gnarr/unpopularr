@@ -8,12 +8,14 @@ use url::Url;
 #[serde(rename_all = "lowercase")]
 pub enum PlaybackProvider {
     Tautulli,
+    Jellystat,
 }
 
 impl PlaybackProvider {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Tautulli => "tautulli",
+            Self::Jellystat => "jellystat",
         }
     }
 }
@@ -62,22 +64,19 @@ impl ContentKey {
     }
 }
 
-/// A single playback session collected from the source (one Tautulli history row).
+/// A single playback session collected from the source.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PlaybackEvent {
     pub key: ContentKey,
     /// Stable source-side identifier used to deduplicate events across syncs.
-    pub source_row_id: i64,
+    pub source_row_id: String,
     pub played_at: DateTime<Utc>,
     pub duration_seconds: i64,
     /// Season/episode position within a series; `None` for movies and tracks,
     /// and for episode rows where the source omits the numbers.
     pub season_number: Option<i64>,
     pub episode_number: Option<i64>,
-    /// Watching user, when the source reports one. `user_id` is Tautulli's
-    /// stable per-user id (0 is the local Plex user); `user_name` is the
-    /// current display name at sync time.
-    pub user_id: Option<i64>,
+    pub user_id: Option<String>,
     pub user_name: Option<String>,
 }
 

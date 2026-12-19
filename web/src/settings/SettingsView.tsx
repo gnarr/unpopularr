@@ -71,7 +71,7 @@ export function SettingsView() {
         const old = original.config
         const { instances, playback, server, database, refetch } = draft.config
         const destructive = old.instances.some(item => !instances.some(next => item.id === next.id && item.kind === next.kind))
-          || (old.playback && old.playback.id !== playback?.id)
+          || old.playback.some(item => !playback.some(next => item.id === next.id && item.provider === next.provider))
         if (destructive && !window.confirm('Removing or changing a source ID deletes its imported data and history. Continue?')) return
         const usenet_groups = Object.fromEntries(groups)
         if (Object.keys(usenet_groups).length !== groups.length) throw new Error('Use each indexer only once.')
@@ -131,6 +131,11 @@ export function SettingsView() {
   function score(patch: Partial<typeof refetch>) {
     update({ refetch: { ...refetch, ...patch } })
   }
+  function addPlayback(provider: 'tautulli' | 'jellystat') {
+    const id = nextId(provider, playback)
+    update({ playback: [...playback, { provider, id, base_url: '', interval_seconds: 21600, run_on_startup: true }] })
+  }
+
   function addLibrary(kind: Library['kind']) {
     const id = nextId(kind, instances)
     const name = id[0].toUpperCase() + id.slice(1)
@@ -182,15 +187,21 @@ export function SettingsView() {
               value={sync.storage_interval_seconds} change={storage_interval_seconds => update({ sync: { ...sync, storage_interval_seconds } })} />
           </Section>
           <Section index={2}>
-            <Toggle label="Connect Tautulli" hint="Import Plex watch history for popularity and reclaim scores. Disconnecting removes imported playback data."
-              enabled={!!playback} change={on => update({ playback: on ? original?.config.playback ?? {
-                id: 'plex-main', provider: 'tautulli', base_url: '', interval_seconds: 21600, run_on_startup: true,
-              } : null })} />
-            {playback && <>
-              <Connection kind="tautulli" saved={original.config.playback ? [original.config.playback] : []} value={playback} token={token}
-                update={patch => update({ playback: { ...playback, ...patch } })} />
-              <ScheduleFields value={playback} update={patch => update({ playback: { ...playback, ...patch } })} />
-            </>}
+            <p className="text-sm text-slate-400">Add Tautulli for Plex and one Jellystat connection per Jellyfin or Emby server. Plays from all connections count toward the same titles.</p>
+            {playback.map((item, i) => {
+              const patch = (change: Partial<typeof item>) => update({ playback: replace(playback, i, change) })
+              return (
+                <Connection key={i} kind={item.provider} token={token} value={item}
+                  saved={original.config.playback.filter(s => s.provider === item.provider)} update={patch}
+                  remove={() => update({ playback: playback.filter((_, j) => j !== i) })}>
+                  <ScheduleFields value={item} update={patch} />
+                </Connection>
+              )
+            })}
+            <div className="flex flex-wrap gap-2">
+              <Add onClick={() => addPlayback('tautulli')}>Add Tautulli</Add>
+              <Add onClick={() => addPlayback('jellystat')}>Add Jellystat</Add>
+            </div>
           </Section>
           <Section index={3}>
             <Toggle label="Calculate Refetch scores" hint="Search for available releases to estimate how easily you could download each item again. Turning this off stops searches and keeps your settings."

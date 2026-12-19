@@ -212,8 +212,8 @@ impl Document {
             config.sync.interval_seconds <= 31_536_000
                 && config
                     .playback
-                    .as_ref()
-                    .is_none_or(|p| p.interval_seconds <= 31_536_000),
+                    .iter()
+                    .all(|p| p.interval_seconds <= 31_536_000),
             "Sync intervals cannot exceed one year"
         );
         ensure!(
@@ -249,9 +249,9 @@ impl RawConfig {
                 key: &mut instance.api_key,
             });
         }
-        if let Some(p) = &mut self.playback {
+        for p in &mut self.playback {
             result.push(Endpoint {
-                kind: "tautulli",
+                kind: p.provider.as_str(),
                 id: &p.id,
                 url: &p.base_url,
                 env: &mut p.api_key_env,
@@ -344,12 +344,15 @@ async fn probe(stored: &Document, input: TestRequest) -> Result<()> {
         "sonarr" | "radarr" => "api/v3/system/status",
         "lidarr" | "prowlarr" => "api/v1/system/status",
         "tautulli" => "api/v2",
+        "jellystat" => "api/getLibraries",
         _ => bail!("Unsupported service"),
     };
     let request = client.get(url.join(path)?);
     let tautulli = input.kind == "tautulli";
     let request = if tautulli {
         request.query(&[("apikey", key.as_str()), ("cmd", "get_server_info")])
+    } else if input.kind == "jellystat" {
+        request.header("X-API-Token", key)
     } else {
         request.header("X-Api-Key", key)
     };
@@ -371,6 +374,8 @@ async fn probe(stored: &Document, input: TestRequest) -> Result<()> {
             body["response"]["result"] == "success",
             "Tautulli rejected the request. Check the API key."
         );
+    } else if input.kind == "jellystat" {
+        ensure!(body.is_array(), "Expected a Jellystat library list");
     } else {
         ensure!(
             body["appName"]
@@ -398,11 +403,16 @@ id="shows"
 name="Shows"
 base_url="http://sonarr:8989"
 api_key="private-value"
-[playback]
+[[playback]]
 id="plex"
 provider="tautulli"
 base_url="http://tautulli:8181"
 api_key="private-playback"
+[[playback]]
+id="jellyfin"
+provider="jellystat"
+base_url="http://jellystat:3000"
+api_key="private-jellystat"
 [refetch]
 [[refetch.prowlarr]]
 id="indexers"
@@ -415,6 +425,19 @@ api_key="private-indexers"
             refetch_enabled: true,
             revision: 1,
         })
+    }
+
+    #[test]
+    fn rejects_duplicate_playback_ids() -> Result<()> {
+        let mut doc = sample()?;
+        doc.config.playback[1].id = "plex".into();
+        assert!(
+            doc.effective()
+                .expect_err("duplicate")
+                .to_string()
+                .contains("duplicate playback")
+        );
+        Ok(())
     }
 
     #[test]
@@ -440,9 +463,10 @@ api_key="private-indexers"
         let config = saved.effective()?;
         assert_eq!(config.instances[0].api_key, "private-value");
         assert_eq!(
-            config.playback.context("playback")?.source.api_key,
+            config.playback.first().context("playback")?.source.api_key,
             "private-playback"
         );
+        assert_eq!(config.playback[1].source.api_key, "private-jellystat");
         assert_eq!(
             config.refetch.context("refetch")?.prowlarr[0].api_key,
             "private-indexers"
