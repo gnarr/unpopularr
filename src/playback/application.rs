@@ -37,6 +37,15 @@ impl PlaybackService {
     }
 
     pub async fn start(&self, trigger: PlaybackSyncTrigger) -> Result<StartPlaybackSync> {
+        self.start_after(trigger, async {}).await
+    }
+
+    /// Register the run before waiting so polling and concurrent starts see it.
+    pub async fn start_after(
+        &self,
+        trigger: PlaybackSyncTrigger,
+        ready: impl Future<Output = ()> + Send + 'static,
+    ) -> Result<StartPlaybackSync> {
         let Ok(guard) = Arc::clone(&self.sync_lock).try_lock_owned() else {
             return Ok(StartPlaybackSync::AlreadyRunning(
                 self.repository
@@ -52,6 +61,7 @@ impl PlaybackService {
         let service = self.clone();
         let run_id = run.id;
         tokio::spawn(async move {
+            ready.await;
             if let Err(error) = service.execute(run_id, guard).await {
                 error!(playback_sync_run_id = run_id, error = %error, "playback sync execution failed");
             }
@@ -205,6 +215,36 @@ mod tests {
         })
         .await
         .expect("sync completed")
+    }
+
+    #[tokio::test]
+    async fn startup_run_is_visible_and_exclusive_while_waiting_for_library() -> Result<()> {
+        let repository = Arc::new(SqlitePlaybackRepository::new(database::test_pool().await));
+        let source = source();
+        repository.reconcile_sources(&[&source]).await?;
+        let service = PlaybackService::new(
+            repository.clone(),
+            Arc::new(StaticClient {
+                snapshot: PlaybackSnapshot::default(),
+            }),
+            source,
+        );
+        let (release, wait) = tokio::sync::oneshot::channel();
+        service
+            .start_after(PlaybackSyncTrigger::Startup, async move {
+                wait.await.expect("release library");
+            })
+            .await?;
+        let run = service.active_or_latest().await?.expect("startup run");
+        assert_eq!(run.status, PlaybackSyncStatus::Running);
+        assert!(matches!(service.start(PlaybackSyncTrigger::Manual).await?,
+            StartPlaybackSync::AlreadyRunning(Some(active)) if active.id == run.id));
+        release.send(()).expect("library released");
+        assert_eq!(
+            completed_run(&repository).await.status,
+            PlaybackSyncStatus::Succeeded
+        );
+        Ok(())
     }
 
     #[tokio::test]

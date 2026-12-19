@@ -67,18 +67,18 @@ impl SqliteCatalogRepository {
         Self { pool }
     }
 
-    async fn playback_available(&self) -> Result<bool> {
-        Ok(sqlx::query_scalar::<_, bool>(
-            r#"
-            SELECT EXISTS(
-                SELECT 1
-                FROM playback_sources
-                WHERE last_successful_sync_at IS NOT NULL
-            )
-            "#,
+    async fn playback_availability(&self) -> Result<CatalogPlayback> {
+        let (video_available, artist_available) = sqlx::query_as(
+            "SELECT COUNT(*) > 0, COUNT(*) FILTER (WHERE provider = 'tautulli') > 0
+             FROM playback_sources WHERE last_successful_sync_at IS NOT NULL",
         )
         .fetch_one(&self.pool)
-        .await?)
+        .await?;
+        Ok(CatalogPlayback {
+            video_available,
+            artist_available,
+            ..CatalogPlayback::default()
+        })
     }
 
     async fn playback_snapshot(
@@ -361,12 +361,8 @@ impl CatalogRepository for SqliteCatalogRepository {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let playback_available = self.playback_available().await?;
-        let mut playback = CatalogPlayback {
-            available: playback_available,
-            ..CatalogPlayback::default()
-        };
-        if playback_available {
+        let mut playback = self.playback_availability().await?;
+        if playback.video_available || playback.artist_available {
             let rows = sqlx::query(
                 r#"
                 SELECT content_type, content_id, play_count, play_duration_seconds,
@@ -479,7 +475,7 @@ impl CatalogRepository for SqliteCatalogRepository {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let playback_available = self.playback_available().await?;
+        let playback_available = self.playback_availability().await?.video_available;
         let playback = if playback_available {
             self.playback_snapshot("series", &tvdb_id.to_string())
                 .await?
@@ -601,7 +597,7 @@ impl CatalogRepository for SqliteCatalogRepository {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let playback_available = self.playback_available().await?;
+        let playback_available = self.playback_availability().await?.video_available;
         let playback = if playback_available {
             self.playback_snapshot("movie", &tmdb_id.to_string())
                 .await?
@@ -704,7 +700,7 @@ impl CatalogRepository for SqliteCatalogRepository {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let playback_available = self.playback_available().await?;
+        let playback_available = self.playback_availability().await?.artist_available;
         let playback = if playback_available {
             self.playback_snapshot("artist", musicbrainz_id).await?
         } else {
@@ -987,7 +983,7 @@ mod tests {
 
         let playback = repository.load_sources().await.expect("load").playback;
 
-        assert!(playback.available);
+        assert!(playback.video_available);
         assert_eq!(
             sorted(playback.movies[&42].active_days.clone()),
             vec![day("2026-01-01"), day("2026-01-02")]
@@ -1023,7 +1019,7 @@ mod tests {
 
         let playback = repository.load_sources().await.expect("load").playback;
 
-        assert!(!playback.available);
+        assert!(!playback.video_available);
         assert!(playback.movies.is_empty());
     }
 

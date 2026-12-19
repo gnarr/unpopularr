@@ -143,14 +143,15 @@ async fn serve(
         let service =
             PlaybackService::new(playback_repository.clone(), client, Arc::new(entry.source));
         if startup && entry.run_on_startup {
-            let service = service.clone();
             let library = sync_service.clone();
-            tokio::spawn(async move {
-                if provider == PlaybackProvider::Jellystat {
-                    library.wait_for_sync().await;
-                }
-                start_background_playback_sync(&service, PlaybackSyncTrigger::Startup).await;
-            });
+            let run = service
+                .start_after(PlaybackSyncTrigger::Startup, async move {
+                    if provider == PlaybackProvider::Jellystat {
+                        library.wait_for_sync().await;
+                    }
+                })
+                .await;
+            log_playback_start(run, PlaybackSyncTrigger::Startup);
         }
         spawn_playback_scheduler(service.clone(), entry.interval);
         playback.push(service);
@@ -214,7 +215,10 @@ fn spawn_playback_scheduler(playback_service: PlaybackService, interval: Duratio
 
         loop {
             ticker.tick().await;
-            start_background_playback_sync(&playback_service, PlaybackSyncTrigger::Scheduled).await;
+            log_playback_start(
+                playback_service.start(PlaybackSyncTrigger::Scheduled).await,
+                PlaybackSyncTrigger::Scheduled,
+            );
         }
     });
 }
@@ -240,11 +244,11 @@ async fn start_background_sync(sync_service: &SyncService, trigger: SyncTrigger)
     }
 }
 
-async fn start_background_playback_sync(
-    playback_service: &PlaybackService,
+fn log_playback_start(
+    run: Result<unpopularr::playback::StartPlaybackSync>,
     trigger: PlaybackSyncTrigger,
 ) {
-    match playback_service.start(trigger).await {
+    match run {
         Ok(unpopularr::playback::StartPlaybackSync::Started(run)) => {
             info!(
                 playback_sync_run_id = run.id,

@@ -44,8 +44,24 @@ struct Page {
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct User {
-    user_id: String,
-    user_name: Option<String>,
+    user_id: UserField,
+    user_name: Option<UserField>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum UserField {
+    Text(String),
+    Integer(i64),
+}
+
+impl UserField {
+    fn into_string(self) -> String {
+        match self {
+            Self::Text(text) => text,
+            Self::Integer(number) => number.to_string(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -143,11 +159,13 @@ impl PlaybackSourceClient for JellystatClient {
         .await?;
         let url = source.base_url.join("api/getUserHistory")?;
         for user in users {
+            let user_id = user.user_id.into_string();
+            let user_name = user.user_name.map(UserField::into_string);
             for page in 1.. {
                 let request = self
                     .client
                     .post(url.clone())
-                    .json(&serde_json::json!({"userid": user.user_id}))
+                    .json(&serde_json::json!({"userid": user_id}))
                     .query(&[("page", page), ("size", 100)]);
                 let history: Page = Self::request(source, request).await?;
                 let previous = seen.len();
@@ -175,8 +193,8 @@ impl PlaybackSourceClient for JellystatClient {
                         duration_seconds,
                         season_number: row.season_number,
                         episode_number: row.episode_number,
-                        user_id: Some(user.user_id.clone()),
-                        user_name: user.user_name.clone(),
+                        user_id: Some(user_id.clone()),
+                        user_name: user_name.clone(),
                     });
                     snapshot.matched_history_rows += 1;
                 }
@@ -240,7 +258,7 @@ mod tests {
             ("api/getLibraries", json!([{"Id":"lib"}])),
             (
                 "stats/getAllUserActivity",
-                json!([{"UserId":"0007","UserName":"Sam"}]),
+                json!([{"UserId":"0007","UserName":"Sam"},{"UserId":7,"UserName":2024}]),
             ),
         ] {
             Mock::given(method("GET"))
@@ -280,10 +298,20 @@ mod tests {
                 .mount(&server)
                 .await;
         }
+        Mock::given(method("POST"))
+            .and(path("/js/api/getUserHistory"))
+            .and(body_json(json!({"userid":"7"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "pages": 1, "results": [session("numeric","02")]
+            })))
+            .mount(&server)
+            .await;
         let client = JellystatClient::new(pool.clone())?;
         for _ in 0..2 {
             let snapshot = client.collect(&source).await?;
-            assert_eq!(snapshot.matched_history_rows, 3);
+            assert_eq!(snapshot.matched_history_rows, 4);
+            assert_eq!(snapshot.events[3].user_id.as_deref(), Some("7"));
+            assert_eq!(snapshot.events[3].user_name.as_deref(), Some("2024"));
             assert_eq!(snapshot.unmatched_history_rows, 1);
             assert_eq!(snapshot.events[0].user_id.as_deref(), Some("0007"));
             let episode = &snapshot.events[2];

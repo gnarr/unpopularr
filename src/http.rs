@@ -1382,6 +1382,7 @@ mod tests {
                     .find(|item| item["contentType"] == content_type)
                     .expect("listed item");
                 let (_, details) = get_json(app, detail_uri).await;
+                assert_eq!(listed["playback"], details["playback"], "{content_type}");
                 let score = |item: &Value| {
                     (
                         item["popularityScore"].clone(),
@@ -1404,7 +1405,19 @@ mod tests {
             .expect("insert playback source");
         assert!(scores(&app).await.iter().all(|score| *score == unavailable));
 
-        sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ?")
+        sqlx::query("INSERT INTO playback_sources (id, provider, last_successful_sync_at) VALUES ('jf','jellystat',?)")
+            .bind(chrono::Utc::now())
+            .execute(&pool)
+            .await
+            .expect("sync Jellystat before Tautulli");
+        let video_only = scores(&app).await;
+        assert_eq!(video_only[0].0, 0);
+        assert_eq!(video_only[1].0, 0);
+        assert_eq!(video_only[2], unavailable);
+        let (_, artist) = get_json(&app, items[2].2).await;
+        assert!(artist["playback"].is_null());
+
+        sqlx::query("UPDATE playback_sources SET last_successful_sync_at = ? WHERE id = 'plex'")
             .bind(chrono::Utc::now())
             .execute(&pool)
             .await

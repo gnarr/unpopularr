@@ -36,7 +36,7 @@ export function UserPlaybackTable({
                 <tr key={`${user.sourceId}:${user.userId}`} className="hover:bg-slate-800/30">
                   <td className="border-b border-slate-800/60 px-3 py-1.5 text-slate-200">
                     <span>{user.userName ?? <span className="italic text-slate-500">Unknown</span>}</span>{' '}
-                    <span className="text-xs text-slate-400">({user.sourceId})</span>
+                    <span className="text-xs text-slate-400">({user.sourceId ?? 'Tautulli'})</span>
                   </td>
                   <td className="border-b border-slate-800/60 px-3 py-1.5 text-right tabular-nums">
                     {user.playback.playCount.toLocaleString()}

@@ -195,7 +195,7 @@ Unpopularr needs no write access to your media.
 
 ### Popularity score
 
-With playback configured, every movie, series, and artist carries a popularity
+With a compatible playback source, each movie, series, or artist carries a popularity
 score from 0 to 100. It answers "is anyone using this?" from playback history,
 so you can spot candidates for cleanup. It never deletes or changes anything.
 
@@ -480,8 +480,9 @@ Only aggregated entries with at least one file are returned.
 ]
 ```
 
-`playback` is `null` when playback collection is disabled or no playback sync
-has completed successfully. After a successful sync, content with no matched
+`playback` is `null` until a source supporting that content type syncs successfully.
+Artist playback, popularity and reclaim scores stay unknown until Tautulli
+syncs. After a compatible source syncs, content with no matched
 history has zero counts and a `null` `lastPlayedAt`.
 
 `popularityScore` follows the same rule: `null` while playback is unavailable,

@@ -30,7 +30,8 @@ export interface DailyPlayback {
 // One watching user's playback of an item, most plays first. Plays the backend
 // can't attribute to a user are reported via `unknownUserPlayCount` instead.
 export interface UserPlayback {
-  sourceId: string
+  // Older offline responses predate support for multiple sources.
+  sourceId?: string
   userId: number | string
   // Display name from the user's most recent session; null when the source
   // never reported one.
