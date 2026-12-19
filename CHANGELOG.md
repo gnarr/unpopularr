@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.24.0](https://github.com/gnarr/unpopularr/compare/76e2800cbf7c532c23ecd782bcbf308a3c66b41d..0.24.0) - 2026-12-19
+#### Features
+- (**playback**) add Jellystat support for Jellyfin and Emby (#88) - ([76e2800](https://github.com/gnarr/unpopularr/commit/76e2800cbf7c532c23ecd782bcbf308a3c66b41d)) - Gunnar Cortes
+
+- - -
+
 ## [0.23.0](https://github.com/gnarr/unpopularr/compare/ed04aaf68e855bc01d2cecde25bf542f1232aea5..0.23.0) - 2026-12-18
 #### Features
 - (**settings**) show how to retrieve the generated token (#87) - ([3a2b8a4](https://github.com/gnarr/unpopularr/commit/3a2b8a4146fbf4d9f4cdf16edb4250603aad842c)) - Gunnar Cortes
