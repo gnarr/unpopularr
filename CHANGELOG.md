@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.24.1](https://github.com/gnarr/unpopularr/compare/a8da3d4da550172129ffe84627fd78e75859bbdf..0.24.1) - 2026-12-21
+#### Bug Fixes
+- (**catalog**) always show the Refetch column when enabled (#91) - ([accda4d](https://github.com/gnarr/unpopularr/commit/accda4d19e1756dc7f227bfa63eda8cd8d2ab098)) - Gunnar Cortes
+#### Miscellaneous Chores
+- (**deps**) update rust crate tokio to v1.55.0 (#90) - ([99fd238](https://github.com/gnarr/unpopularr/commit/99fd2389ab2685a518fc866b71f7095e17ece172)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-table to v9.3.3 (#89) - ([a8da3d4](https://github.com/gnarr/unpopularr/commit/a8da3d4da550172129ffe84627fd78e75859bbdf)) - renovate[bot]
+
+- - -
+
 ## [0.24.0](https://github.com/gnarr/unpopularr/compare/76e2800cbf7c532c23ecd782bcbf308a3c66b41d..0.24.0) - 2026-12-19
 #### Features
 - (**playback**) add Jellystat support for Jellyfin and Emby (#88) - ([76e2800](https://github.com/gnarr/unpopularr/commit/76e2800cbf7c532c23ecd782bcbf308a3c66b41d)) - Gunnar Cortes
