@@ -1,5 +1,8 @@
 use std::{
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -30,6 +33,7 @@ pub struct SyncService {
     probe: Option<Arc<FileProbe>>,
     sync_lock: Arc<Mutex<()>>,
     storage_interval: Duration,
+    storage_invalidated: Arc<AtomicBool>,
     storage_cache: Arc<Mutex<Option<(Instant, Storage)>>>,
 }
 
@@ -56,6 +60,7 @@ impl SyncService {
             instances,
             probe,
             storage_interval,
+            storage_invalidated: Arc::default(),
             storage_cache: Arc::default(),
             sync_lock: Arc::new(Mutex::new(())),
         }
@@ -76,7 +81,7 @@ impl SyncService {
         id: &str,
     ) -> Result<u64> {
         let removed = self.repository.remove_item(kind, instance_ids, id).await?;
-        *self.storage_cache.lock().await = None;
+        self.storage_invalidated.store(true, Ordering::Relaxed);
         Ok(removed)
     }
 
@@ -101,17 +106,24 @@ impl SyncService {
     pub async fn storage(&self) -> (Storage, Duration) {
         // Share a single refresh across tabs and concurrent catalog requests.
         let mut cache = self.storage_cache.lock().await;
-        if let Some((sampled, storage)) = *cache
+        // Only the sampler clears invalidations so deletion never waits for storage requests.
+        if !self.storage_invalidated.swap(false, Ordering::Relaxed)
+            && let Some((sampled, storage)) = *cache
             && let Some(remaining) = self.storage_interval.checked_sub(sampled.elapsed())
         {
             return (storage, remaining);
         }
-        let storage = self
-            .client
-            .storage(&self.instances, self.probe.as_deref())
-            .await;
-        *cache = Some((Instant::now(), storage));
-        (storage, self.storage_interval)
+        *cache = None;
+        loop {
+            let storage = self
+                .client
+                .storage(&self.instances, self.probe.as_deref())
+                .await;
+            if !self.storage_invalidated.swap(false, Ordering::Relaxed) {
+                *cache = Some((Instant::now(), storage));
+                return (storage, self.storage_interval);
+            }
+        }
     }
 
     pub async fn start(&self, trigger: SyncTrigger) -> Result<StartSync> {

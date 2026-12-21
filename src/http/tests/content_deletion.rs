@@ -32,6 +32,13 @@ async fn setup(kind: InstanceKind) -> (AppState, MockServer) {
         .execute(&pool)
         .await
         .expect("seed snapshots");
+    state.sync = SyncService::new(
+        Arc::new(SqliteCollectionRepository::new(pool)),
+        ArrClient::new().expect("Arr client"),
+        state.instances.clone(),
+        Duration::from_secs(300),
+        None,
+    );
     (state, server)
 }
 
@@ -182,4 +189,48 @@ async fn removes_aliases_only_after_a_confirmed_delete() {
     );
     assert_eq!(delete(&app, uri, true).await, StatusCode::OK);
     assert_eq!(get_json(&app, "/api/v1/content").await.1, json!([]));
+}
+
+#[tokio::test]
+async fn deletion_does_not_wait_for_storage_and_discards_the_in_flight_sample() {
+    let (state, server) = setup(InstanceKind::Radarr).await;
+    let app = router(state);
+    Mock::given(path("/api/v3/rootfolder"))
+        .respond_with(ResponseTemplate::new(200).set_body_json([json!({"path":"/movies"})]))
+        .mount(&server)
+        .await;
+    for free in [100, 200] {
+        Mock::given(path("/api/v3/diskspace"))
+            .respond_with(ResponseTemplate::new(200).set_body_json([json!({
+                "path":"/", "totalSpace":1000, "freeSpace":free
+            })]))
+            .up_to_n_times(2)
+            .expect(2)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/api/v3/movie"))
+        .respond_with(ResponseTemplate::new(200).set_body_json([json!({"id":7,"tmdbId":42})]))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+
+    // Hold the sampler mid-request without relying on a network delay.
+    let mut sample = std::pin::pin!(get_json(&app, "/api/v1/storage"));
+    assert!(futures::poll!(&mut sample).is_pending());
+    let status = tokio::time::timeout(
+        Duration::from_secs(2),
+        delete(&app, "movie/42?instance=a", true),
+    )
+    .await
+    .expect("delete must complete while storage is paused");
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(sample.await.1["capacity"]["availableBytes"], 200);
+    assert_eq!(
+        get_json(&app, "/api/v1/storage").await.1["capacity"]["availableBytes"],
+        200
+    );
 }
