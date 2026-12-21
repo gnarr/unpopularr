@@ -4,7 +4,7 @@ import { seedViaSyncs } from './seed'
 test.use({ serviceWorkers: 'block' })
 test.beforeAll(seedViaSyncs)
 
-test('shows Refetch evidence, remembers column visibility, and reports scheduler progress', async ({ page }) => {
+test('shows Refetch evidence and reports scheduler progress', async ({ page }) => {
   const scoredAt = '2026-03-01T04:05:06Z'
   const summary = { score: 67, scoredAt, covered: 1, total: 1, failures: 1 }
   let latestScore = summary.score
@@ -43,6 +43,9 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
     } }),
   )
 
+  await page.addInitScript(() => {
+    localStorage.setItem('unpopularr.catalog.settings', JSON.stringify({ showRefetch: false }))
+  })
   await page.goto('/')
   await expect(page.getByRole('columnheader', { name: 'Refetch' })).toBeVisible()
   const refetchCell = page.getByRole('row', { name: /Mock Movie/ }).getByRole('cell').last()
@@ -50,10 +53,7 @@ test('shows Refetch evidence, remembers column visibility, and reports scheduler
   latestScore = 12
   await page.clock.fastForward(30_000)
   await expect(refetchCell).toHaveText('12')
-  await page.getByRole('checkbox', { name: 'Show Refetch' }).uncheck()
-  await page.reload()
-  await expect(page.getByRole('checkbox', { name: 'Show Refetch' })).not.toBeChecked()
-  await expect(page.getByRole('columnheader', { name: 'Refetch' })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Show Refetch' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Mock Movie' }).click()
   await page.locator('summary').filter({ hasText: 'Refetch 67' }).click()
   await expect(page.getByText('Mock NZBs · Usenet · 0.80 evidence')).toBeVisible()

@@ -16,8 +16,6 @@ interface Props {
   neverPlayedOnly: boolean
   onNeverPlayedOnly: (value: boolean) => void
   hasPlayback: boolean
-  showRefetch: boolean | undefined
-  onShowRefetch: (value: boolean) => void
 }
 
 export function CatalogToolbar(props: Props) {
@@ -100,12 +98,6 @@ export function CatalogToolbar(props: Props) {
           <label className="option">
             <input type="checkbox" checked={props.neverPlayedOnly} onChange={event => props.onNeverPlayedOnly(event.target.checked)} />
             Never played only
-          </label>
-        )}
-        {props.showRefetch !== undefined && (
-          <label className="option">
-            <input type="checkbox" checked={props.showRefetch} onChange={event => props.onShowRefetch(event.target.checked)} />
-            Show Refetch
           </label>
         )}
         {filtered && <button className="flex items-center gap-1 text-indigo-300" onClick={props.onClear}><X size={14} /> Reset</button>}
