@@ -225,6 +225,7 @@ export interface ArtistDetails {
 // trailing slash so it can be a base for URL joins. Deliberately excludes the
 // API key.
 export interface InstanceLink {
+  allowContentDeletion?: boolean
   allowSeasonDeletion?: boolean
   id: string
   kind: InstanceKind

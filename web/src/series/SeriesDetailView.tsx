@@ -64,9 +64,10 @@ function SeriesDetail({ data }: { data: SeriesDetails }) {
 
       <DetailHeaderCard
         type="series"
+        contentId={data.tvdbId}
         displayName={data.displayName}
         year={data.year}
-        instances={data.instances}
+        instanceDetails={data.instanceDetails}
         sizeOnDiskBytes={data.sizeOnDiskBytes}
         fileCount={data.fileCount}
         addedAt={data.addedAt}

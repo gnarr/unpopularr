@@ -42,6 +42,10 @@ pub fn router(state: AppState) -> Router {
             get(|| async { Json(serde_json::json!({ "version": env!("CARGO_PKG_VERSION") })) }),
         )
         .route("/v1/content", get(all_content))
+        .route(
+            "/v1/content/{kind}/{id}",
+            axum::routing::delete(delete_content),
+        )
         .route("/v1/storage", get(storage))
         .route("/v1/instances", get(instances))
         .route("/v1/series/{tvdb_id}", get(series_details))
@@ -185,6 +189,7 @@ fn refetch_parent((kind, id): (String, String)) -> Option<String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct InstanceLink {
+    allow_content_deletion: bool,
     allow_season_deletion: bool,
     id: String,
     kind: InstanceKind,
@@ -196,6 +201,7 @@ async fn instances(State(state): State<Arc<AppState>>) -> Response {
         .instances
         .iter()
         .map(|instance| InstanceLink {
+            allow_content_deletion: instance.allow_content_deletion,
             allow_season_deletion: instance.allow_season_deletion,
             id: instance.id.clone(),
             kind: instance.kind,
@@ -269,6 +275,59 @@ fn cleanup_instance<'a>(
 
 fn cleanup_error(status: StatusCode, error: &'static str) -> Response {
     (status, Json(ErrorResponse { error })).into_response()
+}
+
+#[derive(Deserialize)]
+struct DeleteContent {
+    confirmed: bool,
+}
+
+async fn delete_content(
+    State(state): State<Arc<AppState>>,
+    Path((kind, id)): Path<(String, String)>,
+    Query(library): Query<Library>,
+    Json(input): Json<DeleteContent>,
+) -> Response {
+    let Some(instance) = state.instances.iter().find(|i| {
+        i.id == library.instance
+            && i.allow_content_deletion
+            && kind
+                == match i.kind {
+                    InstanceKind::Sonarr => "series",
+                    InstanceKind::Radarr => "movie",
+                    InstanceKind::Lidarr => "artist",
+                }
+    }) else {
+        return api_not_found().await;
+    };
+    if !input.confirmed {
+        return cleanup_error(StatusCode::BAD_REQUEST, "Confirmation required.");
+    }
+    let Some(_guard) = state.sync.try_lock_library() else {
+        return cleanup_error(
+            StatusCode::CONFLICT,
+            "A sync or deletion is in progress. Try again when it finishes.",
+        );
+    };
+    match state.sync.contains_item(instance, &id).await {
+        Ok(true) => (),
+        Ok(false) => return api_not_found().await,
+        Err(err) => return internal_error(err),
+    }
+    if state.sync.client.delete_item(instance, &id).await.is_err() {
+        return cleanup_error(
+            StatusCode::BAD_GATEWAY,
+            "Could not confirm deletion. Check the library before retrying.",
+        );
+    }
+    if let Err(err) = state.sync.remove_item(instance, &id).await {
+        error!(instance = %instance.id, error = %err, "catalog update failed after deletion");
+        return cleanup_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Deleted from the library. Run a sync to update the catalog.",
+        );
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn preview_cleanup(
@@ -512,6 +571,7 @@ mod tests {
             base_url: Url::parse(&format!("{}/", server.uri())).expect("URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_content_deletion: false,
             allow_season_deletion: false,
             config_order: 0,
         }
@@ -894,6 +954,7 @@ mod tests {
         (state, pool)
     }
 
+    mod content_deletion;
     mod season_cleanup;
 
     fn refetch_config() -> crate::config::RefetchConfig {
@@ -1023,6 +1084,7 @@ mod tests {
                     Url::parse("https://user:tok@sonarr.example.com/?apikey=leak").expect("URL"),
                 ),
                 api_key: "super-secret-key".to_owned(),
+                allow_content_deletion: false,
                 allow_season_deletion: false,
                 config_order: 0,
             },
@@ -1033,6 +1095,7 @@ mod tests {
                 base_url: Url::parse("http://radarr:7878/").expect("URL"),
                 external_url: None,
                 api_key: "another-secret".to_owned(),
+                allow_content_deletion: false,
                 allow_season_deletion: false,
                 config_order: 1,
             },

@@ -167,6 +167,9 @@ export function SettingsView() {
                     value={item.name} onChange={name => patch({ name })} />
                   <Field label="Browser address" hint="Optional public URL for catalog links when the API address is internal."
                     type="url" optional value={item.external_url ?? ''} onChange={s => patch({ external_url: s || null })} />
+                  <Toggle label="Allow content deletion"
+                    hint="Anyone who can reach Unpopularr can delete entire items, including their files and folders, from this library without signing in."
+                    enabled={!!item.allow_content_deletion} change={allow_content_deletion => patch({ allow_content_deletion })} />
                   {item.kind === 'sonarr' && (
                     <Toggle label="Allow season deletion"
                       hint="Anyone who can reach Unpopularr can unmonitor seasons and delete their files on this Sonarr instance without signing in."

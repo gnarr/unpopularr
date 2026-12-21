@@ -71,6 +71,8 @@ run_on_startup = true
 id = "radarr-hd"
 name = "Radarr HD"
 kind = "radarr"
+# Optional on every library. Anyone with access can delete items and their files.
+allow_content_deletion = false
 # This URL must reach the API directly, without an authentication redirect.
 base_url = "http://radarr:7878"
 api_key_env = "RADARR_HD_API_KEY"

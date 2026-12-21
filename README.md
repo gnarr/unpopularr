@@ -170,6 +170,27 @@ It logs one line per instance per sync, and warns when no path matched a
 mapping rule or no file could be read — the usual sign of a wrong prefix or a
 missing mount.
 
+### Delete a series, movie, or artist
+
+In **Settings → Libraries**, enable **Allow content deletion** for each
+library where you want this action and save. It defaults to off. For a new
+installation, set `allow_content_deletion = true` in the corresponding
+`[[instances]]` entry.
+
+**Anyone with access to Unpopularr can delete content without a token.**
+Only enable this on a trusted network or behind an authenticating proxy.
+
+On the detail page, choose **Delete** beside the library name. Review the
+file count and size from the last sync, check the acknowledgement box, then
+confirm deletion.
+Sonarr deletes the series, episode files and series folders. Radarr deletes
+the movie, files and movie folder. Lidarr deletes the artist, track files
+and artist folder. Unpopularr cannot undo this.
+
+After the service confirms deletion, the catalog immediately drops that
+library’s copy. Copies in other libraries remain. Sonarr season deletion
+has its own setting.
+
 ### Delete a Sonarr season
 
 Season deletion is off by default. In **Settings → Libraries**, turn on

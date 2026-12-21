@@ -27,6 +27,10 @@ pub trait CollectionRepository: Send + Sync {
         completed_at: DateTime<Utc>,
     ) -> Result<()>;
 
+    async fn contains_item(&self, instance: &Instance, id: &str) -> Result<bool>;
+
+    async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()>;
+
     async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()>;
 
     async fn mark_instance_failed(

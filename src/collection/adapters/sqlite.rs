@@ -341,6 +341,46 @@ impl CollectionRepository for SqliteCollectionRepository {
         Ok(())
     }
 
+    async fn contains_item(&self, instance: &Instance, id: &str) -> Result<bool> {
+        let sql = match instance.kind {
+            InstanceKind::Sonarr => {
+                "SELECT 1 FROM series_snapshots WHERE instance_id = ? AND tvdb_id = ?"
+            }
+            InstanceKind::Radarr => {
+                "SELECT 1 FROM movie_snapshots WHERE instance_id = ? AND tmdb_id = ?"
+            }
+            InstanceKind::Lidarr => {
+                "SELECT 1 FROM artist_snapshots WHERE instance_id = ? AND musicbrainz_id = ?"
+            }
+        };
+        Ok(sqlx::query(sql)
+            .bind(&instance.id)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()> {
+        let sql = match instance.kind {
+            InstanceKind::Sonarr => {
+                "DELETE FROM series_snapshots WHERE instance_id = ? AND tvdb_id = ?"
+            }
+            InstanceKind::Radarr => {
+                "DELETE FROM movie_snapshots WHERE instance_id = ? AND tmdb_id = ?"
+            }
+            InstanceKind::Lidarr => {
+                "DELETE FROM artist_snapshots WHERE instance_id = ? AND musicbrainz_id = ?"
+            }
+        };
+        sqlx::query(sql)
+            .bind(&instance.id)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()> {
         let mut transaction = self.pool.begin().await?;
         sqlx::query("DELETE FROM series_snapshots WHERE instance_id = ? AND tvdb_id = ?")
@@ -573,6 +613,7 @@ mod tests {
             base_url: Url::parse("http://localhost/").expect("URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_content_deletion: false,
             allow_season_deletion: false,
             config_order: 0,
         }

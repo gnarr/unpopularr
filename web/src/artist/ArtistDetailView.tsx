@@ -58,8 +58,9 @@ function ArtistDetail({ data }: { data: ArtistDetails }) {
 
       <DetailHeaderCard
         type="artist"
+        contentId={data.musicBrainzId}
         displayName={data.displayName}
-        instances={data.instances}
+        instanceDetails={data.instanceDetails}
         sizeOnDiskBytes={data.sizeOnDiskBytes}
         fileCount={data.fileCount}
         addedAt={data.addedAt}

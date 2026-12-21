@@ -39,6 +39,7 @@ pub struct Instance {
     /// service name) and unreachable from a user's browser.
     pub external_url: Option<Url>,
     pub api_key: String,
+    pub allow_content_deletion: bool,
     pub allow_season_deletion: bool,
     pub config_order: i64,
 }
@@ -96,6 +97,7 @@ mod tests {
             base_url: Url::parse(base_url).expect("base URL"),
             external_url: external_url.map(|url| Url::parse(url).expect("external URL")),
             api_key: "secret".to_owned(),
+            allow_content_deletion: false,
             allow_season_deletion: false,
             config_order: 0,
         }

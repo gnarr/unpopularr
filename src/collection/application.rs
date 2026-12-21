@@ -65,6 +65,18 @@ impl SyncService {
         Arc::clone(&self.sync_lock).try_lock_owned().ok()
     }
 
+    pub(crate) async fn contains_item(&self, instance: &Instance, id: &str) -> Result<bool> {
+        self.repository.contains_item(instance, id).await
+    }
+
+    pub(crate) async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()> {
+        self.repository.remove_item(instance, id).await?;
+        if let Ok(mut cache) = self.storage_cache.try_lock() {
+            *cache = None;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn refresh_series(
         &self,
         instance: &Instance,

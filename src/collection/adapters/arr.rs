@@ -560,6 +560,7 @@ mod tests {
             base_url: Url::parse(&format!("{}{path}/", server.uri())).expect("base URL"),
             external_url: None,
             api_key: "secret".to_owned(),
+            allow_content_deletion: false,
             allow_season_deletion: false,
             config_order: 0,
         }

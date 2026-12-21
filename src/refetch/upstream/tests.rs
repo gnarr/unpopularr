@@ -39,6 +39,7 @@ fn instance(server: &MockServer, kind: InstanceKind) -> Instance {
         external_url: None,
         api_key: "arr-key".into(),
         kind,
+        allow_content_deletion: false,
         allow_season_deletion: false,
         config_order: 0,
     }
