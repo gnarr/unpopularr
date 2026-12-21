@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.25.0](https://github.com/gnarr/unpopularr/compare/2771d0469aea3d83e01107a87a7185404a07b916..0.25.0) - 2026-12-21
+#### Features
+- (**catalog**) allow content deletion per library (#92) - ([2771d04](https://github.com/gnarr/unpopularr/commit/2771d0469aea3d83e01107a87a7185404a07b916)) - Gunnar Cortes
+
+- - -
+
 ## [0.24.1](https://github.com/gnarr/unpopularr/compare/a8da3d4da550172129ffe84627fd78e75859bbdf..0.24.1) - 2026-12-21
 #### Bug Fixes
 - (**catalog**) always show the Refetch column when enabled (#91) - ([accda4d](https://github.com/gnarr/unpopularr/commit/accda4d19e1756dc7f227bfa63eda8cd8d2ab098)) - Gunnar Cortes
