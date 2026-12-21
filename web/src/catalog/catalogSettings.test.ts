@@ -13,7 +13,6 @@ describe('catalogSettings', () => {
       types: ['movie', 'series'],
       instanceIds: ['radarr-hd'],
       neverPlayedOnly: true,
-      showRefetch: false,
       sorting: [{ id: 'plays', desc: false }],
     }
     expect(parseCatalogSettings(serializeCatalogSettings(settings))).toEqual(settings)
@@ -69,7 +68,6 @@ describe('catalogSettings', () => {
       types: ['artist'],
       instanceIds: [],
       neverPlayedOnly: false,
-      showRefetch: true,
       sorting: [{ id: 'sizeOnDiskBytes', desc: true }],
     })
   })

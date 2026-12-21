@@ -116,8 +116,6 @@ export function CatalogView({ scrollPosition }: { scrollPosition: RefObject<numb
           neverPlayedOnly={settings.neverPlayedOnly}
           onNeverPlayedOnly={(value) => update({ neverPlayedOnly: value })}
           hasPlayback={hasPlayback}
-          showRefetch={refetch.data ? settings.showRefetch : undefined}
-          onShowRefetch={(showRefetch) => update({ showRefetch })}
         />
         {filtered.length === 0 ? (
           <EmptyState
@@ -130,7 +128,7 @@ export function CatalogView({ scrollPosition }: { scrollPosition: RefObject<numb
             onPageChange={(pageIndex) => update({ pageIndex })}
             items={filtered}
             hasPlayback={hasPlayback}
-            refetch={settings.showRefetch ? refetch.data?.items : undefined}
+            refetch={refetch.data?.items}
             sorting={settings.sorting}
             onSortingChange={(sorting) => update({ sorting })}
           />

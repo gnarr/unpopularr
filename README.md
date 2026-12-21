@@ -312,8 +312,8 @@ older than your playback history can look more idle than it really is.
 
 Refetch estimates how easily you could reacquire a suitable copy of owned
 media on a 0–100 scale. Add `[refetch]` to opt in. Refetch works without a
-playback source. The catalog has a sortable Refetch column and remembers the
-**Show Refetch** setting. Open a movie, season, or album to see the last score,
+playback source. When enabled, Refetch appears as a sortable column in
+the catalog. Open a movie, season, or album to see the last score,
 the evidence used, and any subsequent failure. Activity shows the search
 queue, the oldest score, and the next eligible search.
 
