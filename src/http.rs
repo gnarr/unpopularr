@@ -320,14 +320,31 @@ async fn delete_content(
             "Could not confirm deletion. Check the library before retrying.",
         );
     }
-    if let Err(err) = state.sync.remove_item(instance, &id).await {
-        error!(instance = %instance.id, error = %err, "catalog update failed after deletion");
-        return cleanup_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Deleted from the library. Run a sync to update the catalog.",
-        );
+    let instance_ids: Vec<_> = state
+        .instances
+        .iter()
+        .filter(|other| {
+            other.kind == instance.kind
+                && other.base_url == instance.base_url
+                && other.api_key == instance.api_key
+        })
+        .map(|other| other.id.as_str())
+        .collect();
+    match state
+        .sync
+        .remove_item(instance.kind, &instance_ids, &id)
+        .await
+    {
+        Ok(1) => StatusCode::NO_CONTENT.into_response(),
+        Ok(removed) => Json(serde_json::json!({"removedCopies": removed})).into_response(),
+        Err(err) => {
+            error!(instance = %instance.id, error = %err, "catalog update failed after deletion");
+            cleanup_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Deleted from the library. Run a sync to update the catalog.",
+            )
+        }
     }
-    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn preview_cleanup(

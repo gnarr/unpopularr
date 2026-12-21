@@ -49,7 +49,7 @@ export function DetailHeaderCard({
   const client = useQueryClient()
   const navigate = useNavigate()
   const deletion = useMutation({
-    mutationFn: (instance: InstanceReference) => request(
+    mutationFn: (instance: InstanceReference) => request<{ removedCopies: number }>(
       `/api/v1/content/${type}/${encodeURIComponent(contentId)}?instance=${encodeURIComponent(instance.id)}`,
       {
         method: 'DELETE',
@@ -58,13 +58,13 @@ export function DetailHeaderCard({
         redirect: 'error',
       },
     ),
-    onSuccess: () => {
+    onSuccess: result => {
       setSelectedId(undefined)
       void client.invalidateQueries({ queryKey: queryKeys.content })
       void client.invalidateQueries({ queryKey: queryKeys.storage })
       void client.invalidateQueries({ queryKey: ['refetch'] })
       const queryKey = [type, contentId]
-      if (instanceDetails.length === 1) {
+      if (instanceDetails.length <= (result?.removedCopies ?? 1)) {
         client.removeQueries({ queryKey })
         void navigate('/', { replace: true })
       } else {
@@ -106,6 +106,7 @@ export function DetailHeaderCard({
               <p>This will delete the {type}, including {files}. The last sync reported{' '}
                 <strong>{selected.fileCount.toLocaleString()} {selected.fileCount === 1 ? 'file' : 'files'} ({formatBytes(selected.sizeOnDiskBytes)})</strong>.
               </p>
+              {instanceDetails.length > 1 && <p>Other libraries that share this item or its files will also be affected.</p>}
             </DeleteDialog>
           )}
         </div>

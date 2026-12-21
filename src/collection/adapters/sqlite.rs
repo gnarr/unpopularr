@@ -361,8 +361,13 @@ impl CollectionRepository for SqliteCollectionRepository {
             .is_some())
     }
 
-    async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()> {
-        let sql = match instance.kind {
+    async fn remove_item(
+        &self,
+        kind: InstanceKind,
+        instance_ids: &[&str],
+        id: &str,
+    ) -> Result<u64> {
+        let sql = match kind {
             InstanceKind::Sonarr => {
                 "DELETE FROM series_snapshots WHERE instance_id = ? AND tvdb_id = ?"
             }
@@ -373,12 +378,18 @@ impl CollectionRepository for SqliteCollectionRepository {
                 "DELETE FROM artist_snapshots WHERE instance_id = ? AND musicbrainz_id = ?"
             }
         };
-        sqlx::query(sql)
-            .bind(&instance.id)
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        let mut transaction = self.pool.begin().await?;
+        let mut removed = 0;
+        for instance_id in instance_ids {
+            removed += sqlx::query(sql)
+                .bind(*instance_id)
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?
+                .rows_affected();
+        }
+        transaction.commit().await?;
+        Ok(removed)
     }
 
     async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()> {

@@ -187,9 +187,11 @@ Sonarr deletes the series, episode files and series folders. Radarr deletes
 the movie, files and movie folder. Lidarr deletes the artist, track files
 and artist folder. Unpopularr cannot undo this.
 
-After the service confirms deletion, the catalog immediately drops that
-library’s copy. Copies in other libraries remain. Sonarr season deletion
-has its own setting.
+After the service confirms deletion, the catalog immediately drops the item
+from all entries with the same service type, API URL, and API key.
+Independently stored copies remain. Multiple entries that share a service
+item or files do not protect those files from deletion. Sonarr season
+deletion has its own setting.
 
 ### Delete a Sonarr season
 

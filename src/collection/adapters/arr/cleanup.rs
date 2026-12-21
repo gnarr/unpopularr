@@ -177,7 +177,10 @@ impl ArrClient {
                 && !response
                     .headers()
                     .get(reqwest::header::CONTENT_TYPE)
-                    .is_some_and(|value| value.as_bytes().starts_with(b"text/html")),
+                    .and_then(|value| value.as_bytes().split(|byte| *byte == b';').next())
+                    .is_some_and(|media_type| media_type
+                        .trim_ascii()
+                        .eq_ignore_ascii_case(b"text/html")),
             "{} returned {}",
             instance.kind,
             response.status()

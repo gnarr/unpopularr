@@ -11,6 +11,7 @@ async fn setup(kind: InstanceKind) -> (AppState, MockServer) {
             .map(|id| Instance {
                 id: id.into(),
                 kind,
+                api_key: if id == "a" { "secret" } else { "independent" }.into(),
                 allow_content_deletion: id == "a",
                 ..radarr(&server)
             })
@@ -150,4 +151,35 @@ async fn preserves_catalog_on_identity_mismatch_or_failed_delete() {
             200
         );
     }
+}
+
+#[tokio::test]
+async fn removes_aliases_only_after_a_confirmed_delete() {
+    let (mut state, server) = setup(InstanceKind::Radarr).await;
+    Arc::make_mut(&mut state.instances)[1].api_key = "secret".into();
+    let app = router(state);
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json([json!({"id":7,"tmdbId":42})]))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .respond_with(
+            ResponseTemplate::new(200).insert_header("Content-Type", "Text/Html; charset=utf-8"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let uri = "movie/42?instance=a";
+    assert_eq!(delete(&app, uri, true).await, StatusCode::BAD_GATEWAY);
+    assert_eq!(
+        get_json(&app, "/api/v1/content").await.1[0]["sizeOnDiskBytes"],
+        200
+    );
+    assert_eq!(delete(&app, uri, true).await, StatusCode::OK);
+    assert_eq!(get_json(&app, "/api/v1/content").await.1, json!([]));
 }

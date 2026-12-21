@@ -2,7 +2,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
-use crate::instances::Instance;
+use crate::instances::{Instance, InstanceKind};
 
 use super::{SeriesSnapshot, Snapshot, SyncRun, SyncTrigger};
 
@@ -29,7 +29,8 @@ pub trait CollectionRepository: Send + Sync {
 
     async fn contains_item(&self, instance: &Instance, id: &str) -> Result<bool>;
 
-    async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()>;
+    async fn remove_item(&self, kind: InstanceKind, instance_ids: &[&str], id: &str)
+    -> Result<u64>;
 
     async fn replace_series(&self, instance_id: &str, series: &SeriesSnapshot) -> Result<()>;
 

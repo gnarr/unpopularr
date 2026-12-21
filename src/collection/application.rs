@@ -11,7 +11,7 @@ use tracing::{error, info, warn};
 
 use crate::{
     collection::{CollectionRepository, SyncRun, SyncStatus, SyncTrigger},
-    instances::Instance,
+    instances::{Instance, InstanceKind},
 };
 
 use super::adapters::{
@@ -69,12 +69,15 @@ impl SyncService {
         self.repository.contains_item(instance, id).await
     }
 
-    pub(crate) async fn remove_item(&self, instance: &Instance, id: &str) -> Result<()> {
-        self.repository.remove_item(instance, id).await?;
-        if let Ok(mut cache) = self.storage_cache.try_lock() {
-            *cache = None;
-        }
-        Ok(())
+    pub(crate) async fn remove_item(
+        &self,
+        kind: InstanceKind,
+        instance_ids: &[&str],
+        id: &str,
+    ) -> Result<u64> {
+        let removed = self.repository.remove_item(kind, instance_ids, id).await?;
+        *self.storage_cache.lock().await = None;
+        Ok(removed)
     }
 
     pub(crate) async fn refresh_series(
