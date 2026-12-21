@@ -5,7 +5,7 @@ use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{ArrClient, Instance, endpoint};
+use super::{ArrClient, Instance, InstanceKind, endpoint};
 
 #[derive(Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +46,37 @@ pub(crate) struct Cleanup {
 }
 
 impl ArrClient {
+    pub(crate) async fn delete_item(&self, instance: &Instance, id: &str) -> Result<()> {
+        let (path, filter, field) = match instance.kind {
+            InstanceKind::Sonarr => ("api/v3/series", "tvdbId", "tvdbId"),
+            InstanceKind::Radarr => ("api/v3/movie", "tmdbId", "tmdbId"),
+            InstanceKind::Lidarr => ("api/v1/artist", "mbId", "foreignArtistId"),
+        };
+        let [item]: [Value; 1] = self.get(instance, path, &[(filter, id)]).await?;
+        match instance.kind {
+            InstanceKind::Lidarr => ensure!(
+                item[field]
+                    .as_str()
+                    .is_some_and(|value| value.eq_ignore_ascii_case(id))
+            ),
+            _ => {
+                let external_id = id.parse::<i64>()?;
+                ensure!(external_id > 0 && item[field] == external_id);
+            }
+        }
+        let local_id = item["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .context("Missing local ID")?;
+        self.write(
+            instance,
+            Method::DELETE,
+            &format!("{path}/{local_id}?deleteFiles=true"),
+            None,
+        )
+        .await
+    }
+
     pub(crate) async fn plan_cleanup(
         &self,
         instance: &Instance,
@@ -126,27 +157,32 @@ impl ArrClient {
         })
     }
 
-    async fn write_sonarr(
+    async fn write(
         &self,
         instance: &Instance,
         method: Method,
         path: &str,
-        body: &Value,
+        body: Option<&Value>,
     ) -> Result<()> {
-        let response = self
+        let mut request = self
             .client
             .request(method, endpoint(&instance.base_url, path)?)
-            .header("X-Api-Key", &instance.api_key)
-            .json(body)
-            .send()
-            .await?;
+            .header("X-Api-Key", &instance.api_key);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = request.send().await?;
         ensure!(
             response.status().is_success()
                 && !response
                     .headers()
                     .get(reqwest::header::CONTENT_TYPE)
-                    .is_some_and(|value| value.as_bytes().starts_with(b"text/html")),
-            "Sonarr returned {}",
+                    .and_then(|value| value.as_bytes().split(|byte| *byte == b';').next())
+                    .is_some_and(|media_type| media_type
+                        .trim_ascii()
+                        .eq_ignore_ascii_case(b"text/html")),
+            "{} returned {}",
+            instance.kind,
             response.status()
         );
         Ok(())
@@ -156,28 +192,28 @@ impl ArrClient {
         let monitored = &mut plan.series["seasons"][plan.season_index]["monitored"];
         if *monitored == true {
             *monitored = json!(false);
-            self.write_sonarr(
+            self.write(
                 instance,
                 Method::PUT,
                 &format!("api/v3/series/{}", plan.preview.series_id),
-                &plan.series,
+                Some(&plan.series),
             )
             .await?;
         } else if !plan.monitored_episodes.is_empty() {
             // Sonarr only propagates a season flag to episodes when the flag changes.
-            self.write_sonarr(
+            self.write(
                 instance,
                 Method::PUT,
                 "api/v3/episode/monitor",
-                &json!({"episodeIds":plan.monitored_episodes,"monitored":false}),
+                Some(&json!({"episodeIds":plan.monitored_episodes,"monitored":false})),
             )
             .await?;
         }
-        self.write_sonarr(
+        self.write(
             instance,
             Method::DELETE,
             "api/v3/episodefile/bulk",
-            &json!({"episodeFileIds":plan.preview.file_ids}),
+            Some(&json!({"episodeFileIds":plan.preview.file_ids})),
         )
         .await
     }

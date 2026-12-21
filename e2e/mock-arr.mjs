@@ -128,6 +128,11 @@ createServer((req, res) => {
   if (url.pathname === '/sonarr/api/v3/episode') {
     return respond(url.searchParams.get('seriesId') === '9' ? episodes : [])
   }
+  if (req.method === 'DELETE' && url.pathname === '/radarr/api/v3/movie/5' &&
+      url.searchParams.get('deleteFiles') === 'true' && req.headers['x-api-key'] === 'secret') {
+    res.writeHead(204)
+    return res.end()
+  }
   if (url.pathname === '/radarr/api/v3/movie') return respond(movies)
   if (url.pathname === '/lidarr/api/v1/artist') return respond(artists)
   if (url.pathname === '/lidarr/api/v1/album') return respond(albums)

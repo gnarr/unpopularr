@@ -9,6 +9,7 @@ export interface Service {
 }
 
 export interface Library extends Service {
+  allow_content_deletion?: boolean
   allow_season_deletion?: boolean
   kind: 'sonarr' | 'radarr' | 'lidarr'
   name: string

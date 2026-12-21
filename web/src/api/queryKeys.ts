@@ -8,7 +8,7 @@ export const queryKeys = {
   movieAll: ['movie'] as const,
   movie: (tmdbId: number) => ['movie', tmdbId] as const,
   artistAll: ['artist'] as const,
-  artist: (musicBrainzId: string) => ['artist', musicBrainzId] as const,
+  artist: (musicBrainzId: string) => ['artist', musicBrainzId.toLowerCase()] as const,
   sync: ['sync'] as const,
   playbackSync: ['playbackSync'] as const,
 }

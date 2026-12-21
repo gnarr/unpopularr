@@ -59,9 +59,10 @@ function MovieDetail({ data }: { data: MovieDetails }) {
 
       <DetailHeaderCard
         type="movie"
+        contentId={data.tmdbId}
         displayName={data.displayName}
         year={data.year}
-        instances={data.instances}
+        instanceDetails={data.instanceDetails}
         sizeOnDiskBytes={data.sizeOnDiskBytes}
         fileCount={data.fileCount}
         addedAt={data.addedAt}

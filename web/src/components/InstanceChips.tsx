@@ -4,7 +4,10 @@ import { arrName, deepLinkHref } from '../lib/deepLink'
 import { absoluteTime, relativeTime } from '../lib/format'
 import { ArrLinkIcon } from './ArrLinkIcon'
 
-export function InstanceChips({ instances }: { instances: InstanceReference[] }) {
+export function InstanceChips({ instances, action }: {
+  instances: InstanceReference[]
+  action?: (instance: InstanceReference) => React.ReactNode
+}) {
   const instanceMap = useInstanceMap()
 
   return (
@@ -20,6 +23,7 @@ export function InstanceChips({ instances }: { instances: InstanceReference[] })
           >
             {instance.name}
             {href && link && <ArrLinkIcon href={href} label={`Open in ${arrName(link.kind)}`} />}
+            {link?.allowContentDeletion && action?.(instance)}
           </span>
         )
       })}
