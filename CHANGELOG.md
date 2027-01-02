@@ -2,6 +2,26 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [0.25.1](https://github.com/gnarr/unpopularr/compare/27faa2052209b8555f4c04601ffc96fb4f26a26a..0.25.1) - 2027-01-02
+#### Bug Fixes
+- (**deps**) update dependency @fontsource-variable/inter to v6 (#101) - ([228efc2](https://github.com/gnarr/unpopularr/commit/228efc2bbb335a875ee22229900d6419bebb12f5)) - renovate[bot]
+#### Miscellaneous Chores
+- (**deps**) update rust crate anyhow to v1.0.106 (#106) - ([877f112](https://github.com/gnarr/unpopularr/commit/877f112779e39f4281ab4f323e9f4a5d8643b532)) - renovate[bot]
+- (**deps**) update rust crate serde_json to v1.0.158 (#105) - ([714dc24](https://github.com/gnarr/unpopularr/commit/714dc246f888d917073732ea7839cbfce2b0bc9e)) - renovate[bot]
+- (**deps**) update rust crate reqwest to v0.13.6 (#104) - ([de9b0ad](https://github.com/gnarr/unpopularr/commit/de9b0ad1f43436d44c27298a349745a9f9d3225b)) - renovate[bot]
+- (**deps**) update rust crate tokio to v1.55.1 (#103) - ([5771eaa](https://github.com/gnarr/unpopularr/commit/5771eaa3dd31bc9154ee7c9de13a954f12c8fddb)) - renovate[bot]
+- (**deps**) update rust crate async-trait to v0.1.96 (#102) - ([425b29f](https://github.com/gnarr/unpopularr/commit/425b29f41d6f48c8cb44bace4a276d11a07fade7)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-query to v5.109.0 (#100) - ([b98df92](https://github.com/gnarr/unpopularr/commit/b98df9267609b95145046b95f022443633c97b02)) - renovate[bot]
+- (**deps**) update dependency rust (#99) - ([0ec3921](https://github.com/gnarr/unpopularr/commit/0ec39219468926255a480d52cf9376bd721cd1d6)) - renovate[bot]
+- (**deps**) update dependency vite to v8.4.6 (#98) - ([3ae9be8](https://github.com/gnarr/unpopularr/commit/3ae9be88b8ad412c1552958dd60317820186db9a)) - renovate[bot]
+- (**deps**) update dependency lucide-react to v1.98.0 (#97) - ([b9e863e](https://github.com/gnarr/unpopularr/commit/b9e863ea0c3e419825ed8623766416ef231088e4)) - renovate[bot]
+- (**deps**) update dependency @vitejs/plugin-react to v6.4.0 (#96) - ([9b10eea](https://github.com/gnarr/unpopularr/commit/9b10eea0ef9f8277220782527dccbdd7d6141026)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-table to v9.3.8 (#95) - ([4c4aca5](https://github.com/gnarr/unpopularr/commit/4c4aca50b5b95b6e001de0b18b979ba889b29711)) - renovate[bot]
+- (**deps**) update dependency @tanstack/react-table to v9.3.4 (#94) - ([fdb7ced](https://github.com/gnarr/unpopularr/commit/fdb7ced023334ac1e7939de108050a785598d979)) - renovate[bot]
+- (**deps**) update dependency vite to v8.4.5 (#93) - ([27faa20](https://github.com/gnarr/unpopularr/commit/27faa2052209b8555f4c04601ffc96fb4f26a26a)) - renovate[bot]
+
+- - -
+
 ## [0.25.0](https://github.com/gnarr/unpopularr/compare/2771d0469aea3d83e01107a87a7185404a07b916..0.25.0) - 2026-12-21
 #### Features
 - (**catalog**) allow content deletion per library (#92) - ([2771d04](https://github.com/gnarr/unpopularr/commit/2771d0469aea3d83e01107a87a7185404a07b916)) - Gunnar Cortes
